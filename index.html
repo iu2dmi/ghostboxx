@@ -16,7 +16,7 @@
 /* layout: una colonna centrata come il pannello di una radio, quadrante in alto, comandi sotto, log in fondo */
 :root{
   --bg:#14110f; --panel:#1d1915; --line:#342e26; --ink:#eadfc8; --dim:#8f836d;
-  --amber:#ffb02e; --red:#e5533c;
+  --amber:#ffb02e; --red:#e5533c; --teal:#5fb7a8;
   --display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
   --body:'DM Mono',ui-monospace,Menlo,Consolas,monospace;
   color-scheme:dark;
@@ -162,6 +162,35 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
 </section>
 
 <style>
+.emf .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.emf .m span.l{display:block;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+.emf .m b{font-family:var(--display);font-weight:900;font-size:44px;line-height:1.05;color:var(--teal);font-variant-numeric:tabular-nums}
+.emf .m small{color:var(--dim);margin-left:6px;font-size:14px}
+#emfCv{height:64px;background:#100d0b;border:1px solid var(--line);border-radius:6px;margin-bottom:14px}
+.emf .actions{margin-top:14px}
+#logList li.em,#logList li.em .k{color:var(--teal)}
+</style>
+<section class="ctrl emf" aria-label="Campo magnetico">
+  <h2>Campo magnetico</h2>
+  <div class="row">
+    <div class="m"><span class="l">Intensità</span><b id="emfVal">--</b><small>µT</small></div>
+    <div class="m"><span class="l">Variazione</span><b id="emfDelta">--</b><small>µT</small></div>
+    <div class="m"><span class="l">Picco</span><b id="emfPeak">--</b><small>µT</small></div>
+  </div>
+  <canvas id="emfCv" aria-label="Andamento della variazione del campo magnetico"></canvas>
+  <div class="grid">
+    <div class="f"><label for="emfThr">Soglia di variazione <b id="emfThrV">8 µT</b></label>
+      <input type="range" id="emfThr" min="1" max="50" value="8"></div>
+    <label class="chk" for="emfReact"><input type="checkbox" id="emfReact" checked> La radio reagisce alle variazioni</label>
+  </div>
+  <div class="actions">
+    <button class="btn mic" id="emfBtn" type="button">Sensore: spento</button>
+    <button class="btn" id="emfCal" type="button">Calibra</button>
+  </div>
+  <p class="note" id="emfMsg" aria-live="polite">Misura il campo magnetico con il sensore del telefono. Il campo terrestre vale di solito tra 25 e 65 µT. Metalli, magneti, cavi e altoparlanti lo fanno variare, quindi un picco non dimostra nulla, ma è un ottimo comando per la radio. Il telefono non ha un sensore per la temperatura dell'aria, perciò qui non c'è.</p>
+</section>
+
+<style>
 .drop{position:relative;display:block;border:1px dashed var(--amber);border-radius:8px;padding:18px 14px;text-align:center;color:var(--dim);cursor:pointer}
 .drop:hover,.drop.over{background:rgba(255,176,46,.08);color:var(--ink)}
 .drop:focus-within{outline:2px solid var(--amber);outline-offset:2px}
@@ -209,7 +238,7 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const corpus=[];
 let micStream=null,micSrc=null,micGainNode=null,micAn=null,micTimer=null,speaking=false,lastLoud=0,speakStart=0,duck=1;
-const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,freq:98.0,run:false,sgn:1};
+const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,emfThr:8,freq:98.0,run:false,sgn:1};
 const BANDS={
   fm:{min:87.5,max:108,unit:'MHz',dec:1,step:[.1,.6],hp:120,lp:7000,fk:1},
   am:{min:530,max:1700,unit:'kHz',dec:0,step:[10,45],hp:300,lp:2800,fk:1},
@@ -446,6 +475,7 @@ function kind(){
   const w=m==='deep'?{voce:1.1*d,statico:.25,fischio:.05,musica:0,silenzio:.1}
         :m==='am'?{voce:.6*d,statico:.3,fischio:.25,musica:.1,silenzio:.05}
         :{voce:.7*d,statico:.25,fischio:.1,musica:.2,silenzio:.1};
+  if(performance.now()<boostUntil) w.voce*=3;
   const tot=Object.values(w).reduce((a,b)=>a+b,0); let r=R()*tot;
   for(const k in w){ if((r-=w[k])<=0) return k; }
   return 'statico';
@@ -575,6 +605,61 @@ function micOff(){
   $('micMsg').textContent='Microfono spento.';
 }
 
+/* --- campo magnetico --- */
+let magS=null,magBase=null,magPeak=0,magLastEvt=0,boostUntil=0; const magHist=[];
+function drawEmf(){
+  const cv=$('emfCv'); fit(cv); const c=cv.getContext('2d'), W=cv.width, H=cv.height;
+  c.clearRect(0,0,W,H);
+  const cs2=getComputedStyle(document.documentElement), teal=cs2.getPropertyValue('--teal').trim(), dim=cs2.getPropertyValue('--dim').trim();
+  const thr=state.emfThr, span=Math.max(thr*2,10), r=(devicePixelRatio||1);
+  c.strokeStyle=dim; c.globalAlpha=.3; c.lineWidth=r; c.setLineDash([4*r,4*r]);
+  [0,thr,-thr].forEach(v=>{ const y=H/2-(v/span)*(H/2); c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); });
+  c.setLineDash([]); c.globalAlpha=1;
+  if(magHist.length<2) return;
+  c.strokeStyle=teal; c.lineWidth=1.5*r; c.beginPath();
+  magHist.forEach((p,i)=>{ const x=i/(magHist.length-1)*W, y=Math.max(2,Math.min(H-2,H/2-(p.d/span)*(H/2))); i?c.lineTo(x,y):c.moveTo(x,y); });
+  c.stroke();
+}
+function onMag(){
+  const v=Math.sqrt(magS.x*magS.x+magS.y*magS.y+magS.z*magS.z), now=performance.now();
+  if(magBase==null) magBase=v; else magBase+=(v-magBase)*.01;
+  const d=v-magBase;
+  magHist.push({v,d}); if(magHist.length>600) magHist.shift();
+  if(Math.abs(d)>magPeak) magPeak=Math.abs(d);
+  $('emfVal').textContent=v.toFixed(1); $('emfDelta').textContent=(d>=0?'+':'')+d.toFixed(1); $('emfPeak').textContent=magPeak.toFixed(1);
+  if(Math.abs(d)>state.emfThr&&now-magLastEvt>2500){
+    magLastEvt=now; log('campo',(d>=0?'+':'')+d.toFixed(1)+' µT · intensità '+v.toFixed(1)+' µT');
+    if($('emfReact').checked) boostUntil=now+4000;
+  }
+  drawEmf();
+}
+function emfOn(){
+  const msg=$('emfMsg');
+  if(!('Magnetometer' in window)){ msg.textContent='Questo browser non espone il magnetometro. In Chrome per Android apri chrome://flags, attiva "Generic Sensor Extra Classes", riavvia Chrome e riprova.'; return; }
+  try{
+    magS=new Magnetometer({frequency:10});
+    magS.addEventListener('reading',onMag);
+    magS.addEventListener('error',e=>{
+      const n=e.error&&e.error.name;
+      msg.textContent=n==='NotAllowedError'?'Il sensore è bloccato qui. Nell\'anteprima del sito non è disponibile: usa l\'app installata.':n==='NotReadableError'?'Questo telefono non ha un magnetometro leggibile dal browser.':'Errore del sensore: '+(e.error&&e.error.message?e.error.message:'sconosciuto');
+      emfOff(true);
+    });
+    magBase=null; magPeak=0; magHist.length=0;
+    magS.start();
+    $('emfBtn').classList.add('on'); $('emfBtn').textContent='Sensore: acceso';
+    msg.textContent='Sensore acceso. Premi Calibra lontano da metalli e magneti, poi avvicinalo a qualcosa.';
+    log('campo','sensore acceso');
+  }catch(err){
+    magS=null;
+    msg.textContent=(err&&err.name==='SecurityError')?'Il sensore è bloccato qui. Nell\'anteprima del sito non è disponibile: usa l\'app installata.':'Non riesco ad avviare il sensore. In Chrome per Android attiva "Generic Sensor Extra Classes" in chrome://flags.';
+  }
+}
+function emfOff(keepMsg){
+  if(magS){ try{magS.stop();}catch(e){} magS=null; }
+  $('emfBtn').classList.remove('on'); $('emfBtn').textContent='Sensore: spento';
+  if(!keepMsg) $('emfMsg').textContent='Sensore spento.';
+}
+
 /* --- caricamento del corpus --- */
 const fmtT=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 function renderCorpus(){
@@ -620,7 +705,7 @@ function updFreq(){
 function log(k,txt){
   const ul=$('logList'); const e=ul.querySelector('.empty'); if(e) e.remove();
   const b=BANDS[state.band];
-  const li=document.createElement('li'); if(k==='voce') li.className='v'; else if(k==='tu') li.className='me';
+  const li=document.createElement('li'); if(k==='voce') li.className='v'; else if(k==='tu') li.className='me'; else if(k==='campo') li.className='em';
   const mk=(c,t)=>{const s=document.createElement('span'); s.className=c; s.textContent=t; return s;};
   li.append(mk('t',new Date().toLocaleTimeString('it-IT')),mk('q',state.freq.toFixed(b.dec)+' '+b.unit),mk('k',k),mk('s',txt));
   ul.prepend(li); while(ul.children.length>40) ul.lastChild.remove();
@@ -632,7 +717,9 @@ function bind(id,key,fmt){
 }
 bind('speed','ms',v=>v+' ms'); bind('dens','dens',v=>v+'%'); bind('hiss','hiss',v=>v+'%');
 bind('verb','verb',v=>v+'%'); bind('vol','vol',v=>v+'%');
-bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%');
+bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%'); bind('emfThr','emfThr',v=>v+' µT');
+$('emfBtn').addEventListener('click',()=>magS?emfOff():emfOn());
+$('emfCal').addEventListener('click',()=>{ if(magHist.length){ const n=Math.min(10,magHist.length); magBase=magHist.slice(-n).reduce((a,b)=>a+b.v,0)/n; magPeak=0; $('emfPeak').textContent='0.0'; } });
 $('micBtn').addEventListener('click',()=>micStream?micOff():micOn());
 $('myWords').addEventListener('input',e=>{ userWords=e.target.value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean).slice(0,100); });
 $('band').addEventListener('change',e=>{
