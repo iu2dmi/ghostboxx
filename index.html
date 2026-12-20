@@ -191,6 +191,40 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
 </section>
 
 <style>
+.sen .row{display:flex;gap:26px;flex-wrap:wrap;margin-bottom:12px}
+.sen .m span.l{display:block;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+.sen .m b{font-family:var(--display);font-weight:900;font-size:34px;line-height:1.1;color:var(--teal);font-variant-numeric:tabular-nums}
+.sen .m small{color:var(--dim);margin-left:5px;font-size:13px}
+.sen .big{font-size:60px;color:var(--amber)}
+.idx{height:14px;background:#100d0b;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:6px 0 16px}
+.idx i{display:block;height:100%;width:0;background:var(--amber);transition:width .2s}
+.sen .actions{margin-top:14px}
+#logList li.at,#logList li.at .k{color:var(--amber);font-weight:500}
+</style>
+<section class="ctrl sen" aria-label="Sensori e attività">
+  <h2>Sensori e attività</h2>
+  <div class="m"><span class="l" style="display:block;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;font-size:12px">Indice di attività</span><b class="big" id="senIdx" style="font-family:var(--display);font-weight:900;line-height:1.05">--</b></div>
+  <div class="idx"><i id="senBar"></i></div>
+  <div class="row">
+    <div class="m"><span class="l">Vibrazioni</span><b id="svVib">--</b><small>m/s²</small></div>
+    <div class="m"><span class="l">Luce</span><b id="svLux">--</b><small>lux</small></div>
+    <div class="m"><span class="l">Variazione luce</span><b id="svLuxD">--</b><small>%</small></div>
+    <div class="m"><span class="l">Rumore</span><b id="svNoise">--</b><small>× base</small></div>
+    <div class="m"><span class="l">Magnetico</span><b id="svMag">--</b><small>µT</small></div>
+  </div>
+  <div class="grid">
+    <div class="f"><label for="senThr">Soglia di attività <b id="senThrV">60</b></label>
+      <input type="range" id="senThr" min="10" max="100" value="60"></div>
+    <label class="chk" for="senReact"><input type="checkbox" id="senReact" checked> Sopra la soglia la radio produce più voci</label>
+  </div>
+  <div class="actions">
+    <button class="btn mic" id="senBtn" type="button">Sensori: spenti</button>
+    <button class="btn" id="senCal" type="button">Calibra tutto</button>
+  </div>
+  <p class="note" id="senMsg" aria-live="polite">Il pulsante accende vibrazioni (accelerometro) e luce ambientale. Il rumore usa il microfono e il campo magnetico ha il suo pannello: l'indice prende il valore più alto tra i sensori accesi. Appoggia il telefono su un piano e premi Calibra. Con le cuffie la radio non altera la misura del rumore.</p>
+</section>
+
+<style>
 .drop{position:relative;display:block;border:1px dashed var(--amber);border-radius:8px;padding:18px 14px;text-align:center;color:var(--dim);cursor:pointer}
 .drop:hover,.drop.over{background:rgba(255,176,46,.08);color:var(--ink)}
 .drop:focus-within{outline:2px solid var(--amber);outline-offset:2px}
@@ -238,7 +272,7 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const corpus=[];
 let micStream=null,micSrc=null,micGainNode=null,micAn=null,micTimer=null,speaking=false,lastLoud=0,speakStart=0,duck=1;
-const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,emfThr:8,freq:98.0,run:false,sgn:1};
+const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,emfThr:8,senThr:60,freq:98.0,run:false,sgn:1};
 const BANDS={
   fm:{min:87.5,max:108,unit:'MHz',dec:1,step:[.1,.6],hp:120,lp:7000,fk:1},
   am:{min:530,max:1700,unit:'kHz',dec:0,step:[10,45],hp:300,lp:2800,fk:1},
@@ -589,6 +623,7 @@ async function micOn(){
     micAn.getByteTimeDomainData(buf); let a=0;
     for(let i=0;i<buf.length;i++){ const v=(buf[i]-128)/128; a+=v*v; }
     const rms=Math.sqrt(a/buf.length), now=performance.now();
+    lastNoise=rms; noiseBase=noiseBase==null?rms:noiseBase+(rms-noiseBase)*.01;
     $('meterFill').style.width=Math.min(100,rms*400)+'%';
     if(rms>.03){ lastLoud=now; if(!speaking){ speaking=true; speakStart=now; log('tu','stai parlando'); } }
     else if(speaking&&now-lastLoud>700){ speaking=false; log('tu','fine · '+((lastLoud-speakStart)/1000).toFixed(1)+' s'); }
@@ -600,7 +635,7 @@ function micOff(){
   clearInterval(micTimer); micTimer=null;
   if(micStream){ micStream.getTracks().forEach(t=>t.stop()); micStream=null; }
   try{ micSrc&&micSrc.disconnect(); micGainNode&&micGainNode.disconnect(); }catch(e){}
-  micSrc=null; micGainNode=null; micAn=null; speaking=false; duck=1; applyAll();
+  micSrc=null; micGainNode=null; micAn=null; speaking=false; duck=1; noiseBase=null; lastNoise=0; applyAll();
   $('meterFill').style.width='0'; $('micBtn').classList.remove('on'); $('micBtn').textContent='Microfono: spento';
   $('micMsg').textContent='Microfono spento.';
 }
@@ -660,6 +695,73 @@ function emfOff(keepMsg){
   if(!keepMsg) $('emfMsg').textContent='Sensore spento.';
 }
 
+/* --- sensori e indice di attività --- */
+let accS=null,lightS=null,accBase=null,vib=0,lux=null,luxBase=null,lastNoise=0,noiseBase=null,actLast=0,senErr=[];
+function onAcc(){
+  const a=Math.sqrt(accS.x*accS.x+accS.y*accS.y+accS.z*accS.z);
+  if(accBase==null) accBase=a; accBase+=(a-accBase)*.02;
+  vib=Math.max(Math.abs(a-accBase),vib*.9);
+}
+function onLight(){
+  lux=lightS.illuminance; if(luxBase==null) luxBase=lux; luxBase+=(lux-luxBase)*.03;
+}
+function startSensor(cls,opts,onR,label){
+  if(!(cls in window)){ senErr.push(label+': non supportato'); return null; }
+  try{
+    const s=new window[cls](opts);
+    s.addEventListener('reading',onR);
+    s.addEventListener('error',e=>{
+      const n=e.error&&e.error.name;
+      senErr.push(label+(n==='NotAllowedError'?': bloccato, controlla "Sensori di movimento" nelle impostazioni del sito':n==='NotReadableError'?': sensore non disponibile':': errore'));
+      try{s.stop();}catch(x){}
+      if(label==='vibrazioni') accS=null; else lightS=null;
+      senRefresh();
+    });
+    s.start(); return s;
+  }catch(err){ senErr.push(label+(err&&err.name==='SecurityError'?': bloccato qui, usa l\'app installata':': non avviabile')); return null; }
+}
+function senRefresh(){
+  const on=[]; if(accS) on.push('vibrazioni'); if(lightS) on.push('luce');
+  $('senMsg').textContent=(on.length?'Attivi: '+on.join(', ')+'. ':'')+(senErr.length?'Problemi: '+senErr.join('; ')+'. ':'')+'Appoggia il telefono su un piano e premi Calibra.';
+  if(!on.length){ $('senBtn').classList.remove('on'); $('senBtn').textContent='Sensori: spenti'; }
+}
+function senOn(){
+  senErr=[]; accBase=null; vib=0; lux=null; luxBase=null;
+  accS=startSensor('Accelerometer',{frequency:30},onAcc,'vibrazioni');
+  lightS=startSensor('AmbientLightSensor',{frequency:5},onLight,'luce');
+  if(accS||lightS){ $('senBtn').classList.add('on'); $('senBtn').textContent='Sensori: accesi'; log('attivita','sensori accesi'); }
+  senRefresh();
+}
+function senOff(){
+  [accS,lightS].forEach(s=>{ try{s&&s.stop();}catch(e){} });
+  accS=null; lightS=null; vib=0; lux=null; luxBase=null;
+  $('senBtn').classList.remove('on'); $('senBtn').textContent='Sensori: spenti'; $('senMsg').textContent='Sensori spenti.';
+}
+function senTick(){
+  const now=performance.now(), c={};
+  const mg=(magS&&magHist.length)?Math.abs(magHist[magHist.length-1].d):null;
+  const ln=(lightS&&lux!=null&&luxBase!=null);
+  const nz=(micStream&&noiseBase!=null);
+  if(mg!=null) c.magnetico=mg/state.emfThr;
+  if(accS) c.vibrazione=vib/.25;
+  if(ln) c.luce=Math.abs(lux-luxBase)/Math.max(luxBase,5)/.3;
+  if(nz) c.rumore=Math.max(0,lastNoise/Math.max(noiseBase,.005)-1)/3;
+  $('svVib').textContent=accS?vib.toFixed(2):'--';
+  $('svLux').textContent=ln?Math.round(lux):'--';
+  $('svLuxD').textContent=ln?((lux-luxBase)/Math.max(luxBase,5)*100).toFixed(0):'--';
+  $('svNoise').textContent=nz?(lastNoise/Math.max(noiseBase,.005)).toFixed(1):'--';
+  $('svMag').textContent=mg!=null?mg.toFixed(1):'--';
+  const keys=Object.keys(c);
+  if(!keys.length){ $('senIdx').textContent='--'; $('senBar').style.width='0'; return; }
+  let top=keys[0]; keys.forEach(k=>{ if(c[k]>c[top]) top=k; });
+  const idx=Math.round(100*Math.min(1,c[top]));
+  $('senIdx').textContent=idx; $('senBar').style.width=idx+'%';
+  if(idx>=state.senThr&&now-actLast>3000){
+    actLast=now; log('attivita','indice '+idx+' · '+top);
+    if($('senReact').checked) boostUntil=now+5000;
+  }
+}
+
 /* --- caricamento del corpus --- */
 const fmtT=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 function renderCorpus(){
@@ -705,7 +807,7 @@ function updFreq(){
 function log(k,txt){
   const ul=$('logList'); const e=ul.querySelector('.empty'); if(e) e.remove();
   const b=BANDS[state.band];
-  const li=document.createElement('li'); if(k==='voce') li.className='v'; else if(k==='tu') li.className='me'; else if(k==='campo') li.className='em';
+  const li=document.createElement('li'); if(k==='voce') li.className='v'; else if(k==='tu') li.className='me'; else if(k==='campo') li.className='em'; else if(k==='attivita') li.className='at';
   const mk=(c,t)=>{const s=document.createElement('span'); s.className=c; s.textContent=t; return s;};
   li.append(mk('t',new Date().toLocaleTimeString('it-IT')),mk('q',state.freq.toFixed(b.dec)+' '+b.unit),mk('k',k),mk('s',txt));
   ul.prepend(li); while(ul.children.length>40) ul.lastChild.remove();
@@ -717,7 +819,10 @@ function bind(id,key,fmt){
 }
 bind('speed','ms',v=>v+' ms'); bind('dens','dens',v=>v+'%'); bind('hiss','hiss',v=>v+'%');
 bind('verb','verb',v=>v+'%'); bind('vol','vol',v=>v+'%');
-bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%'); bind('emfThr','emfThr',v=>v+' µT');
+bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%'); bind('emfThr','emfThr',v=>v+' µT'); bind('senThr','senThr',v=>v);
+$('senBtn').addEventListener('click',()=>(accS||lightS)?senOff():senOn());
+$('senCal').addEventListener('click',()=>{ accBase=null; vib=0; luxBase=lux; noiseBase=micStream?Math.max(lastNoise,.005):null; if(magS) $('emfCal').click(); });
+setInterval(senTick,250);
 $('emfBtn').addEventListener('click',()=>magS?emfOff():emfOn());
 $('emfCal').addEventListener('click',()=>{ if(magHist.length){ const n=Math.min(10,magHist.length); magBase=magHist.slice(-n).reduce((a,b)=>a+b.v,0)/n; magPeak=0; $('emfPeak').textContent='0.0'; } });
 $('micBtn').addEventListener('click',()=>micStream?micOff():micOn());
