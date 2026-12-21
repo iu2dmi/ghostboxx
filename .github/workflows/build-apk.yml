@@ -29,6 +29,21 @@ jobs:
           mkdir -p android/app/src/main/assets/www
           cp index.html android/app/src/main/assets/www/index.html
 
+      - name: Scarica il modello dello scheletro (MediaPipe)
+        run: |
+          set -e
+          mkdir -p /tmp/mp
+          cd /tmp/mp
+          npm pack @mediapipe/tasks-vision@0.10.14
+          tar xzf mediapipe-tasks-vision-0.10.14.tgz
+          D="$GITHUB_WORKSPACE/android/app/src/main/assets/www/mp"
+          mkdir -p "$D/wasm"
+          cp package/vision_bundle.mjs "$D/vision_bundle.js"
+          cp package/wasm/* "$D/wasm/"
+          curl -fsSL -o "$D/pose_landmarker_lite.task" \
+            https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+          ls -la "$D" "$D/wasm"
+
       - name: Compila l'APK
         working-directory: android
         run: gradle assembleDebug --stacktrace
