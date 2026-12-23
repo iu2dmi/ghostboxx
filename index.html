@@ -239,6 +239,8 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
 #vidList video{flex:1;min-width:200px;max-height:280px;background:#000;border-radius:6px}
 #snapList img{width:96px;height:auto;border-radius:4px;border:1px solid var(--line)}
 #vidList .btn,#snapList .btn{padding:6px 14px;min-height:36px}
+#camCv{height:180px;width:auto;max-width:100%;display:none;border:1px solid var(--line);border-radius:6px;background:#100d0b}
+html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;--amber:#e0503a;--red:#ff6a50;--teal:#c8442f;--blue:#b0402e;--green:#d8523b;--violet:#a8392b}
 #poseCv{height:180px;width:auto;max-width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:#100d0b}
 #radarCv{width:100%;max-width:360px;height:auto;aspect-ratio:1/1;display:block;margin:0 auto 12px;border-radius:50%}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;color:var(--dim);font-size:12px;margin-bottom:14px}
@@ -259,6 +261,7 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
     <span><i style="background:var(--red);border-radius:0;transform:rotate(45deg)"></i>movimento senza corpo</span>
   </div>
   <div class="cams">
+    <canvas id="camCv" width="240" height="180" aria-label="Immagine della camera, con visione notturna se attiva"></canvas>
     <canvas id="mvCv" width="64" height="48" aria-label="Anteprima del movimento rilevato dalla camera"></canvas>
     <canvas id="poseCv" width="240" height="180" aria-label="Scheletro della persona inquadrata dalla camera"></canvas>
   </div>
@@ -266,13 +269,19 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
     <div class="f"><label for="mvThr">Soglia movimento <b id="mvThrV">28</b></label>
       <input type="range" id="mvThr" min="10" max="80" value="28"></div>
     <label class="chk" for="poseReact"><input type="checkbox" id="poseReact" checked> I gesti comandano la radio</label>
+    <label class="chk" for="nvOn"><input type="checkbox" id="nvOn"> Visione notturna: schiarisce l'immagine della camera</label>
+    <div class="f"><label for="nvGain">Amplificazione massima <b id="nvGainV">6</b>×</label>
+      <input type="range" id="nvGain" min="2" max="12" value="6"></div>
+    <label class="chk" for="nvGreen"><input type="checkbox" id="nvGreen" checked> Immagine verde, come un visore</label>
+    <label class="chk" for="camShow"><input type="checkbox" id="camShow"> Mostra l'immagine della camera</label>
+    <label class="chk" for="nrOn"><input type="checkbox" id="nrOn"> Schermo rosso per la notte</label>
   </div>
   <div class="actions">
     <button class="btn mic" id="sonarBtn" type="button">Sonar: spento</button>
     <button class="btn mic" id="movBtn" type="button">Movimento: spento</button>
     <button class="btn mic" id="poseBtn" type="button">Scheletro: spento</button>
   </div>
-  <p class="note" id="radarMsg" aria-live="polite">In alto sul radar c'è la parte alta del telefono. Ogni evento dei sensori diventa un puntino che sbiadisce in pochi secondi: solo per il campo magnetico la direzione è reale, gli altri stanno in settori fissi. Il sonar emette un tono acuto, quasi inudibile, e ascolta l'eco per rilevare movimento nella stanza. Cani e gatti possono sentirlo. Il sonar disattiva la cancellazione dell'eco del suo microfono, ma non tocca quella della registrazione. La camera rileva il movimento confrontando i fotogrammi sul telefono: nessuna immagine viene inviata, e l'anteprima mostra solo i punti che cambiano. In alto sul radar c'è la direzione in cui punta la camera. Lo scheletro usa un modello di riconoscimento del corpo che gira sul telefono: nessuna immagine viene inviata e il disegno mostra solo i punti del corpo. Solo se attivi istantanee o video, le immagini si salvano sul telefono. La distanza è una stima dalla grandezza del busto nell'immagine, non una misura. Se la camera vede movimento ma non trova nessun corpo, il radar segna un movimento senza corpo.</p>
+  <p class="note" id="radarMsg" aria-live="polite">In alto sul radar c'è la parte alta del telefono. Ogni evento dei sensori diventa un puntino che sbiadisce in pochi secondi: solo per il campo magnetico la direzione è reale, gli altri stanno in settori fissi. Il sonar emette un tono acuto, quasi inudibile, e ascolta l'eco per rilevare movimento nella stanza. Cani e gatti possono sentirlo. Il sonar disattiva la cancellazione dell'eco del suo microfono, ma non tocca quella della registrazione. La camera rileva il movimento confrontando i fotogrammi sul telefono: nessuna immagine viene inviata, e l'anteprima mostra solo i punti che cambiano. In alto sul radar c'è la direzione in cui punta la camera. Lo scheletro usa un modello di riconoscimento del corpo che gira sul telefono: nessuna immagine viene inviata e il disegno mostra solo i punti del corpo. Solo se attivi istantanee o video, le immagini si salvano sul telefono. La distanza è una stima dalla grandezza del busto nell'immagine, non una misura. Se la camera vede movimento ma non trova nessun corpo, il radar segna un movimento senza corpo. La visione notturna non è infrarosso: la camera del telefono non vede nel buio totale. Schiarisce e fa la media dei fotogrammi, quindi serve almeno un filo di luce, e l'immagine sarà più rumorosa. Aiuta anche movimento, scheletro, istantanee e video.</p>
 </section>
 
 <style>
@@ -1040,7 +1049,7 @@ async function mvOn(){
 }
 function mvTick(){
   if(!mvVideo||mvVideo.readyState<2) return;
-  const c=mvOff.getContext('2d',{willReadFrequently:true}); c.drawImage(mvVideo,0,0,64,48);
+  const c=mvOff.getContext('2d',{willReadFrequently:true}); c.drawImage(camSrc()||mvVideo,0,0,64,48);
   const d=c.getImageData(0,0,64,48).data, n=64*48, g=new Float32Array(n); let mean=0;
   for(let i=0;i<n;i++){ g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2]; mean+=g[i]; }
   mean/=n;
@@ -1071,13 +1080,57 @@ async function camGet(){
     const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});
     const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.srcObject=st;
     try{ await v.play(); }catch(e){}
-    cam.stream=st; cam.video=v;
+    cam.stream=st; cam.video=v; nvSensor(nv.on);
   }
   cam.users++; return cam;
 }
 function camRelease(){
   cam.users=Math.max(0,cam.users-1);
   if(!cam.users&&cam.stream){ cam.stream.getTracks().forEach(t=>t.stop()); cam.video.srcObject=null; cam.stream=null; cam.video=null; }
+}
+
+
+/* --- visione notturna (software) e anteprima della camera --- */
+const nv={on:false,cv:null,acc:null,sm:null,t:0,tp:0,gain:1};
+async function nvSensor(on){
+  const t=cam.stream&&cam.stream.getVideoTracks()[0]; if(!t) return;
+  try{
+    const cap=t.getCapabilities?t.getCapabilities():{}, adv={};
+    if(cap.exposureMode&&cap.exposureMode.indexOf('continuous')>=0) adv.exposureMode='continuous';
+    if(cap.exposureCompensation) adv.exposureCompensation=on?cap.exposureCompensation.max:0;
+    await t.applyConstraints({frameRate:{ideal:on?15:30},advanced:[adv]});
+  }catch(e){}
+}
+function nvRender(v){
+  const s=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight)), W=Math.round(v.videoWidth*s), H=Math.round(v.videoHeight*s);
+  if(!nv.cv){ nv.cv=document.createElement('canvas'); nv.acc=document.createElement('canvas'); nv.sm=document.createElement('canvas'); nv.sm.width=32; nv.sm.height=24; }
+  let fresh=false;
+  if(nv.cv.width!==W||nv.cv.height!==H){ nv.cv.width=W; nv.cv.height=H; nv.acc.width=W; nv.acc.height=H; fresh=true; }
+  const sc=nv.sm.getContext('2d',{willReadFrequently:true}); sc.drawImage(v,0,0,32,24);
+  const d=sc.getImageData(0,0,32,24).data; let m=0; for(let i=0;i<d.length;i+=4) m+=.3*d[i]+.59*d[i+1]+.11*d[i+2]; m/=768;
+  const g=Math.max(1,Math.min(state.nvGain||6,100/(m+3)));
+  nv.gain+=(g-nv.gain)*.2;
+  const a=nv.acc.getContext('2d');
+  if(fresh){ a.drawImage(v,0,0,W,H); } else { a.globalAlpha=.4; a.drawImage(v,0,0,W,H); a.globalAlpha=1; }
+  const o=nv.cv.getContext('2d'), green=$('nvGreen').checked;
+  o.filter=(green?'grayscale(1) ':'')+'brightness('+nv.gain.toFixed(2)+') contrast(1.15)';
+  o.drawImage(nv.acc,0,0);
+  o.filter='none';
+  if(green){ o.globalCompositeOperation='multiply'; o.fillStyle='rgb(120,255,150)'; o.fillRect(0,0,W,H); o.globalCompositeOperation='source-over'; }
+}
+function camSrc(){
+  const v=cam.video; if(!v||!v.videoWidth||v.readyState<2) return null;
+  const show=$('camShow').checked;
+  if(!nv.on&&!show) return v;
+  const n=performance.now();
+  if(nv.on&&n-nv.t>60){ nv.t=n; nvRender(v); }
+  const src=nv.on?nv.cv:v;
+  if(show&&n-nv.tp>120){
+    nv.tp=n; const pc=$('camCv'), w=src.videoWidth||src.width, h=src.videoHeight||src.height, ph=360, pw=Math.round(ph*w/h);
+    if(pc.width!==pw||pc.height!==ph){ pc.width=pw; pc.height=ph; }
+    pc.getContext('2d').drawImage(src,0,0,pw,ph);
+  }
+  return src;
 }
 
 /* --- scheletro: rilevamento del corpo con MediaPipe, tutto sul telefono --- */
@@ -1153,10 +1206,11 @@ function poseTick(){
   const v=cam.video;
   if(!poseLm||!v||v.readyState<2||!v.videoWidth) return;
   const now=performance.now(); if(now<=poseTs) return; poseTs=now;
-  let res; try{ res=poseLm.detectForVideo(v,now); }catch(e){ return; }
+  const src=camSrc()||v;
+  let res; try{ res=poseLm.detectForVideo(src,now); }catch(e){ return; }
   const L=(res&&res.landmarks)||[];
   poseLastL=L; poseLastT=now;
-  const ar=v.videoWidth/v.videoHeight, H=360, W=Math.round(H*ar), pc=$('poseCv');
+  const ar=(src.videoWidth||src.width)/(src.videoHeight||src.height), H=360, W=Math.round(H*ar), pc=$('poseCv');
   if(pc.width!==W||pc.height!==H){ pc.width=W; pc.height=H; }
   const c=pc.getContext('2d'); c.fillStyle='#100d0b'; c.fillRect(0,0,W,H);
   const cs2=getComputedStyle(document.documentElement), green=cs2.getPropertyValue('--green').trim(), amber=cs2.getPropertyValue('--amber').trim();
@@ -1217,9 +1271,9 @@ function ovPush(k,txt){ ovLines.push({k,txt:String(txt)}); if(ovLines.length>9) 
 function stampName(pre,ext){ return pre+'-'+new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')+'.'+ext; }
 
 function snapShot(reason){
-  const v=cam.video, msg=$('vidMsg');
-  if(!v||!v.videoWidth){ msg.textContent='Per l\'istantanea serve la camera accesa: attiva Movimento o Scheletro.'; return; }
-  const w=v.videoWidth, h=v.videoHeight, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+  const v=camSrc(), msg=$('vidMsg');
+  if(!v||!(v.videoWidth||v.width)){ msg.textContent='Per l\'istantanea serve la camera accesa: attiva Movimento o Scheletro.'; return; }
+  const w=v.videoWidth||v.width, h=v.videoHeight||v.height, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const c=cv.getContext('2d'); c.drawImage(v,0,0,w,h);
   if($('snapSkel').checked&&poseLastL&&performance.now()-poseLastT<1500) poseLastL.forEach((p,i)=>drawSkelOn(c,p,0,0,w,h,i?'#e0a030':'#5fb7a8',Math.max(2,w/220)));
   const b=BANDS[state.band], stamp=new Date().toLocaleString('it-IT')+' · '+state.freq.toFixed(b.dec)+' '+b.unit+' · '+reason, fs=Math.max(12,Math.round(h/34));
@@ -1247,11 +1301,11 @@ function pickVidMime(){
 }
 const OV_COL={voce:'#e0a030',tu:'#d9604c',campo:'#5fb7a8',attivita:'#8fbf6a'};
 function vidDraw(){
-  const c=vidCtx, W=540, H=720, CH=380, now=performance.now(), v=cam.video, b=BANDS[state.band];
+  const c=vidCtx, W=540, H=720, CH=380, now=performance.now(), v=vidCamOn?camSrc():null, b=BANDS[state.band];
   c.fillStyle='#14110f'; c.fillRect(0,0,W,H);
   c.fillStyle='#100d0b'; c.fillRect(0,0,W,CH);
-  if(vidCamOn&&v&&v.videoWidth){
-    const s=Math.min(W/v.videoWidth,CH/v.videoHeight), dw=v.videoWidth*s, dh=v.videoHeight*s, dx=(W-dw)/2, dy=(CH-dh)/2;
+  if(vidCamOn&&v){
+    const vw=v.videoWidth||v.width, vh=v.videoHeight||v.height, s=Math.min(W/vw,CH/vh), dw=vw*s, dh=vh*s, dx=(W-dw)/2, dy=(CH-dh)/2;
     c.drawImage(v,dx,dy,dw,dh);
     if(poseLastL&&now-poseLastT<1500) poseLastL.forEach((p,i)=>drawSkelOn(c,p,dx,dy,dw,dh,i?'#e0a030':'#5fb7a8',3));
   }else{
@@ -1379,6 +1433,10 @@ $('sonarBtn').addEventListener('click',()=>snAn?sonarOff():sonarOn());
 $('movBtn').addEventListener('click',()=>mvStream?mvStop():mvOn());
 $('poseBtn').addEventListener('click',()=>poseOnFlag?poseOff():poseOn());
 $('vidBtn').addEventListener('click',()=>vidRec?vidOff():vidOn());
+$('nvOn').addEventListener('change',e=>{ nv.on=e.target.checked; nv.gain=1; nv.cv=null; nvSensor(nv.on); });
+$('camShow').addEventListener('change',e=>{ $('camCv').style.display=e.target.checked?'block':'none'; });
+$('nrOn').addEventListener('change',e=>{ document.documentElement.classList.toggle('nr',e.target.checked); });
+bind('nvGain','nvGain',v=>v);
 $('snapBtn').addEventListener('click',()=>snapShot('manuale'));
 setInterval(senTick,250);
 $('emfBtn').addEventListener('click',()=>magS?emfOff():emfOn());
