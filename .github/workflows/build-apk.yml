@@ -44,11 +44,11 @@ jobs:
             https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
           ls -la "$D" "$D/wasm"
 
-      - name: Compila l'APK
-        working-directory: android
-        run: gradle assembleDebug --stacktrace
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ghostbox-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Scarica l'encoder MP3 (lamejs)
+        run: |
+          mkdir -p /tmp/lame
+          cd /tmp/lame
+          T=$(npm pack lamejs@1.2.1 | tail -1)
+          tar xzf "$T"
+          F=$(find package -name lame.min.js | head -1)
+          if [ -z "$F" 
