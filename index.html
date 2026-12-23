@@ -315,6 +315,7 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
   <div class="actions">
     <button class="btn mic" id="vidBtn" type="button">Video sessione: spento</button>
     <button class="btn mic" id="snapBtn" type="button">Istantanea</button>
+    <button class="btn mic" id="clearSnapBtn" type="button">Cancella istantanee</button>
   </div>
   <label class="chk" for="vidCam"><input type="checkbox" id="vidCam" checked> Il video include la camera con lo scheletro</label>
   <label class="chk" for="snapPerson"><input type="checkbox" id="snapPerson" checked> Istantanea quando lo scheletro rileva una persona</label>
@@ -1256,6 +1257,27 @@ function poseTick(){
   poseAnom=an;
 }
 
+function clearSnapshots(){
+  const list=$('snapList');
+  if(!list) return;
+  const items=Array.from(list.querySelectorAll('li[data-url]'));
+  if(!items.length){
+    $('vidMsg').textContent='Non ci sono istantanee da cancellare.';
+    return;
+  }
+  if(!confirm('Cancellare '+items.length+' istantanee dall’elenco della Ghostbox? Le copie già scaricate in Download non verranno eliminate.')) return;
+  items.forEach(li=>{
+    if(li.dataset.url) URL.revokeObjectURL(li.dataset.url);
+    li.remove();
+  });
+  const empty=document.createElement('li');
+  empty.className='empty';
+  empty.id='snapEmpty';
+  empty.textContent='Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.';
+  list.append(empty);
+  $('vidMsg').textContent='Istantanee eliminate dall’elenco della Ghostbox. Le copie già scaricate in Download sono rimaste intatte.';
+}
+
 /* --- istantanee e video della sessione --- */
 let poseLastL=null,poseLastT=0,bodyFrames=0;
 const snapT={p:0,a:0};
@@ -1438,6 +1460,7 @@ $('camShow').addEventListener('change',e=>{ $('camCv').style.display=e.target.ch
 $('nrOn').addEventListener('change',e=>{ document.documentElement.classList.toggle('nr',e.target.checked); });
 bind('nvGain','nvGain',v=>v);
 $('snapBtn').addEventListener('click',()=>snapShot('manuale'));
+$('clearSnapBtn').addEventListener('click',clearSnapshots);
 setInterval(senTick,250);
 $('emfBtn').addEventListener('click',()=>magS?emfOff():emfOn());
 $('emfCal').addEventListener('click',()=>{ if(magHist.length){ const n=Math.min(10,magHist.length); magBase=magHist.slice(-n).reduce((a,b)=>a+b.v,0)/n; magPeak=0; $('emfPeak').textContent='0.0'; } });
