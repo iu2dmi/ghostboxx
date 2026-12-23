@@ -241,6 +241,63 @@ public class MainActivity extends Activity {
             if (l != null) sm.unregisterListener(l);
         }
 
+        private OutputStream saveOut = null;
+        private String saveName = "";
+
+        @JavascriptInterface
+        public synchronized boolean saveBegin(String name, String mime) {
+            try {
+                if (saveOut != null) {
+                    try { saveOut.close(); } catch (Exception ignored) { }
+                    saveOut = null;
+                }
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) {
+                    toast("Salvataggio non riuscito");
+                    return false;
+                }
+                saveOut = getContentResolver().openOutputStream(uri);
+                saveName = name;
+                return saveOut != null;
+            } catch (Exception e) {
+                toast("Salvataggio non riuscito");
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean saveChunk(String base64) {
+            try {
+                if (saveOut == null) return false;
+                saveOut.write(Base64.decode(base64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                try { saveOut.close(); } catch (Exception ignored) { }
+                saveOut = null;
+                toast("Salvataggio non riuscito");
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean saveEnd() {
+            try {
+                if (saveOut == null) return false;
+                saveOut.close();
+                saveOut = null;
+                toast("Salvato in Download: " + saveName);
+                return true;
+            } catch (Exception e) {
+                saveOut = null;
+                toast("Salvataggio non riuscito");
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public boolean saveFile(String name, String mime, String base64) {
             try {
