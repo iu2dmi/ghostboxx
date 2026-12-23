@@ -30,6 +30,7 @@ jobs:
           cp index.html android/app/src/main/assets/www/index.html
 
       - name: Scarica il modello dello scheletro (MediaPipe)
+        continue-on-error: true
         run: |
           set -e
           mkdir -p /tmp/mp
@@ -45,10 +46,17 @@ jobs:
           ls -la "$D" "$D/wasm"
 
       - name: Scarica l'encoder MP3 (lamejs)
+        continue-on-error: true
         run: |
-          mkdir -p /tmp/lame
-          cd /tmp/lame
-          T=$(npm pack lamejs@1.2.1 | tail -1)
-          tar xzf "$T"
-          F=$(find package -name lame.min.js | head -1)
-          if [ -z "$F" 
+          F=android/app/src/main/assets/www/lame.min.js
+          curl -fsSL -o "$F" https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js || rm -f "$F"
+          ls -la android/app/src/main/assets/www/
+
+      - name: Compila l'APK
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ghostbox-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
