@@ -239,6 +239,9 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
 #vidList video{flex:1;min-width:200px;max-height:280px;background:#000;border-radius:6px}
 #snapList img{width:96px;height:auto;border-radius:4px;border:1px solid var(--line)}
 #vidList .btn,#snapList .btn{padding:6px 14px;min-height:36px}
+#snapList .delete-snap{border-color:var(--red);color:var(--red)}
+#clearSnapsBtn{margin:8px 0 12px;border-color:var(--red);color:var(--red)}
+#clearSnapsBtn:disabled{opacity:.45}
 #camCv{height:180px;width:auto;max-width:100%;display:none;border:1px solid var(--line);border-radius:6px;background:#100d0b}
 html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;--amber:#e0503a;--red:#ff6a50;--teal:#c8442f;--blue:#b0402e;--green:#d8523b;--violet:#a8392b}
 #poseCv{height:180px;width:auto;max-width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:#100d0b}
@@ -315,7 +318,6 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
   <div class="actions">
     <button class="btn mic" id="vidBtn" type="button">Video sessione: spento</button>
     <button class="btn mic" id="snapBtn" type="button">Istantanea</button>
-    <button class="btn mic" id="clearSnapBtn" type="button">Cancella istantanee</button>
   </div>
   <label class="chk" for="vidCam"><input type="checkbox" id="vidCam" checked> Il video include la camera con lo scheletro</label>
   <label class="chk" for="snapPerson"><input type="checkbox" id="snapPerson" checked> Istantanea quando lo scheletro rileva una persona</label>
@@ -323,6 +325,7 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
   <label class="chk" for="snapSkel"><input type="checkbox" id="snapSkel" checked> Disegna lo scheletro sulle istantanee</label>
   <label class="chk" for="snapAuto"><input type="checkbox" id="snapAuto"> Salva subito le istantanee in Download (solo app)</label>
   <ul id="vidList"><li class="empty" id="vidEmpty">Nessun video.</li></ul>
+  <button class="btn" id="clearSnapsBtn" type="button" disabled>Svuota tutte le istantanee</button>
   <ul id="snapList"><li class="empty" id="snapEmpty">Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.</li></ul>
   <p class="note" id="vidMsg" aria-live="polite">Il video non è la registrazione dello schermo di Android: è composto dall'app con la camera, lo scheletro, il radar, la frequenza e il registro, più l'audio della radio. Video e istantanee restano sul telefono finché non li scarichi.</p>
 </section>
@@ -1257,27 +1260,6 @@ function poseTick(){
   poseAnom=an;
 }
 
-function clearSnapshots(){
-  const list=$('snapList');
-  if(!list) return;
-  const items=Array.from(list.querySelectorAll('li[data-url]'));
-  if(!items.length){
-    $('vidMsg').textContent='Non ci sono istantanee da cancellare.';
-    return;
-  }
-  if(!confirm('Cancellare '+items.length+' istantanee dall’elenco della Ghostbox? Le copie già scaricate in Download non verranno eliminate.')) return;
-  items.forEach(li=>{
-    if(li.dataset.url) URL.revokeObjectURL(li.dataset.url);
-    li.remove();
-  });
-  const empty=document.createElement('li');
-  empty.className='empty';
-  empty.id='snapEmpty';
-  empty.textContent='Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.';
-  list.append(empty);
-  $('vidMsg').textContent='Istantanee eliminate dall’elenco della Ghostbox. Le copie già scaricate in Download sono rimaste intatte.';
-}
-
 /* --- istantanee e video della sessione --- */
 let poseLastL=null,poseLastT=0,bodyFrames=0;
 const snapT={p:0,a:0};
@@ -1291,6 +1273,32 @@ function drawSkelOn(c,p,x0,y0,w,h,col,lw){
 const ovLines=[];
 function ovPush(k,txt){ ovLines.push({k,txt:String(txt)}); if(ovLines.length>9) ovLines.shift(); }
 function stampName(pre,ext){ return pre+'-'+new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')+'.'+ext; }
+
+function updateSnapshotControls(){
+  const list=$('snapList'), count=list?list.querySelectorAll('li[data-url]').length:0, btn=$('clearSnapsBtn');
+  if(btn) btn.disabled=count===0;
+  if(list&&count===0&&!$('snapEmpty')){
+    const empty=document.createElement('li'); empty.className='empty'; empty.id='snapEmpty';
+    empty.textContent='Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.';
+    list.appendChild(empty);
+  }
+}
+function deleteSnapshot(li){
+  if(!li||!li.dataset.url) return;
+  URL.revokeObjectURL(li.dataset.url);
+  li.remove();
+  updateSnapshotControls();
+}
+function clearSnapshots(){
+  const list=$('snapList'); if(!list) return;
+  const photos=list.querySelectorAll('li[data-url]');
+  if(!photos.length) return;
+  if(!confirm('Vuoi eliminare tutte le istantanee dalla Ghostbox? Le foto già scaricate in Download non verranno toccate.')) return;
+  photos.forEach(li=>{ if(li.dataset.url) URL.revokeObjectURL(li.dataset.url); li.remove(); });
+  updateSnapshotControls();
+  const msg=$('vidMsg'); if(msg) msg.textContent='Istantanee eliminate dalla galleria della Ghostbox.';
+}
+$('clearSnapsBtn')?.addEventListener('click',clearSnapshots);
 
 function snapShot(reason){
   const v=camSrc(), msg=$('vidMsg');
@@ -1309,8 +1317,11 @@ function snapShot(reason){
     const lab=document.createElement('span'); lab.textContent=new Date().toLocaleTimeString('it-IT')+' · '+reason+' · '+state.freq.toFixed(b.dec)+' '+b.unit;
     const dl=document.createElement('button'); dl.type='button'; dl.className='btn'; dl.textContent='Scarica';
     dl.addEventListener('click',()=>saveRec(blob,url,name,'jpg','vidMsg'));
-    li.append(im,lab,dl); $('snapList').prepend(li);
-    while($('snapList').children.length>30){ const l=$('snapList').lastChild; URL.revokeObjectURL(l.dataset.url); l.remove(); }
+    const del=document.createElement('button'); del.type='button'; del.className='btn delete-snap'; del.textContent='Elimina';
+    del.setAttribute('aria-label','Elimina questa istantanea');
+    del.addEventListener('click',()=>deleteSnapshot(li));
+    li.append(im,lab,dl,del); $('snapList').prepend(li); updateSnapshotControls();
+    while($('snapList').querySelectorAll('li[data-url]').length>30){ const l=$('snapList').lastElementChild; if(!l||!l.dataset.url) break; deleteSnapshot(l); }
     log('attivita','istantanea · '+reason);
     if($('snapAuto').checked&&window.GhostNative) saveRec(blob,url,name,'jpg','vidMsg');
   },'image/jpeg',.92);
@@ -1460,7 +1471,6 @@ $('camShow').addEventListener('change',e=>{ $('camCv').style.display=e.target.ch
 $('nrOn').addEventListener('change',e=>{ document.documentElement.classList.toggle('nr',e.target.checked); });
 bind('nvGain','nvGain',v=>v);
 $('snapBtn').addEventListener('click',()=>snapShot('manuale'));
-$('clearSnapBtn').addEventListener('click',clearSnapshots);
 setInterval(senTick,250);
 $('emfBtn').addEventListener('click',()=>magS?emfOff():emfOn());
 $('emfCal').addEventListener('click',()=>{ if(magHist.length){ const n=Math.min(10,magHist.length); magBase=magHist.slice(-n).reduce((a,b)=>a+b.v,0)/n; magPeak=0; $('emfPeak').textContent='0.0'; } });
