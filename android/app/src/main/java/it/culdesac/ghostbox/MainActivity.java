@@ -6,11 +6,13 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -31,7 +33,13 @@ import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,11 +51,16 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/assets/www/index.html";
     private static final int REQ_PERM = 1;
     private static final int REQ_FILE = 2;
+    private static final int REQ_SPEECH = 3;
+    private static final int REQ_RF = 4;
+    private static final int REQ_KEEP = 5;
 
     private WebView web;
     private PermissionRequest pendingPerm;
     private ValueCallback<Uri[]> fileCb;
     private SensorManager sm;
+    private SpeechHelper speech;
+    private RfScanner rf;
     private final Map<String, SensorEventListener> listeners = new ConcurrentHashMap<>();
 
     @Override
@@ -139,6 +152,21 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == REQ_SPEECH) {
+            if (has(Manifest.permission.RECORD_AUDIO)) startSpeech();
+            else callJs("window.onNativeSpeechState&&window.onNativeSpeechState('off','Serve il permesso del microfono.')");
+            return;
+        }
+        if (code == REQ_RF) {
+            if (has(Manifest.permission.ACCESS_FINE_LOCATION)) startRf();
+            else callJs("window.onNativeRfState&&window.onNativeRfState('off','Serve il permesso della posizione per leggere Wi-Fi e Bluetooth.')");
+            return;
+        }
+        if (code == REQ_KEEP) {
+            if (has(Manifest.permission.RECORD_AUDIO)) startKeep();
+            else callJs("window.onNativeKeepState&&window.onNativeKeepState('off','Serve il permesso del microfono.')");
+            return;
+        }
         if (code != REQ_PERM || pendingPerm == null) return;
         boolean ok = results.length > 0;
         for (int r : results) {
@@ -163,8 +191,63 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         for (SensorEventListener l : listeners.values()) sm.unregisterListener(l);
         listeners.clear();
+        if (speech != null) speech.stop();
+        if (rf != null) rf.stop();
         web.destroy();
         super.onDestroy();
+    }
+
+    private void callJs(final String js) {
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void startSpeech() {
+        if (speech == null) {
+            speech = new SpeechHelper(this, new SpeechHelper.Sink() {
+                @Override
+                public void text(String text, boolean isFinal) {
+                    callJs("window.onNativeSpeech&&window.onNativeSpeech(" + JSONObject.quote(text) + "," + isFinal + ")");
+                }
+
+                @Override
+                public void state(String state, String message) {
+                    callJs("window.onNativeSpeechState&&window.onNativeSpeechState(" + JSONObject.quote(state) + "," + JSONObject.quote(message) + ")");
+                }
+            });
+        }
+        speech.start();
+    }
+
+    private void startRf() {
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (lm != null && !lm.isLocationEnabled()) {
+            callJs("window.onNativeRfState&&window.onNativeRfState('off','Attiva la posizione del telefono: Android la richiede per leggere Wi-Fi e Bluetooth.')");
+            return;
+        }
+        if (rf == null) {
+            rf = new RfScanner(this, new RfScanner.Sink() {
+                @Override
+                public void rf(int wifiCount, float wifiDelta, int bleCount, float bleDelta) {
+                    callJs("window.onNativeRf&&window.onNativeRf(" + wifiCount + "," + wifiDelta + "," + bleCount + "," + bleDelta + ")");
+                }
+            });
+        }
+        if (rf.start()) callJs("window.onNativeRfState&&window.onNativeRfState('on','')");
+        else callJs("window.onNativeRfState&&window.onNativeRfState('off','Wi-Fi e Bluetooth non sono disponibili.')");
+    }
+
+    private void startKeep() {
+        try {
+            startForegroundService(new Intent(this, KeepAliveService.class));
+            callJs("window.onNativeKeepState&&window.onNativeKeepState('on','Schermo spento attivo: puoi bloccare il telefono, audio e sensori restano accesi. La camera e il video si fermano.')");
+        } catch (Exception e) {
+            callJs("window.onNativeKeepState&&window.onNativeKeepState('off','Non riesco ad avviare il servizio in background.')");
+        }
     }
 
     private void toast(final String msg) {
@@ -239,6 +322,112 @@ public class MainActivity extends Activity {
         public void stop(String kind) {
             SensorEventListener l = listeners.remove(kind);
             if (l != null) sm.unregisterListener(l);
+        }
+
+        @JavascriptInterface
+        public void speechStart() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!has(Manifest.permission.RECORD_AUDIO)) {
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_SPEECH);
+                        return;
+                    }
+                    startSpeech();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void speechStop() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (speech != null) speech.stop();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void rfStart() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    List<String> need = new ArrayList<>();
+                    if (!has(Manifest.permission.ACCESS_FINE_LOCATION)) need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+                    if (Build.VERSION.SDK_INT >= 31 && !has(Manifest.permission.BLUETOOTH_SCAN)) need.add(Manifest.permission.BLUETOOTH_SCAN);
+                    if (!need.isEmpty()) {
+                        requestPermissions(need.toArray(new String[0]), REQ_RF);
+                        return;
+                    }
+                    startRf();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void rfStop() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (rf != null) rf.stop();
+                    callJs("window.onNativeRfState&&window.onNativeRfState('off','Wi-Fi e Bluetooth spenti.')");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void keepAlive(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!on) {
+                        stopService(new Intent(MainActivity.this, KeepAliveService.class));
+                        callJs("window.onNativeKeepState&&window.onNativeKeepState('off','Schermo spento disattivato.')");
+                        return;
+                    }
+                    List<String> need = new ArrayList<>();
+                    if (!has(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO);
+                    if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS);
+                    if (!need.isEmpty()) {
+                        requestPermissions(need.toArray(new String[0]), REQ_KEEP);
+                        return;
+                    }
+                    startKeep();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean httpGet(final String url, final int id) {
+            if (url == null || !url.startsWith("https://services.swpc.noaa.gov/")) return false;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String out = null;
+                    try {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setConnectTimeout(8000);
+                        c.setReadTimeout(8000);
+                        InputStream in = c.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        int tot = 0;
+                        while ((n = in.read(buf)) > 0 && tot < 400000) {
+                            bo.write(buf, 0, n);
+                            tot += n;
+                        }
+                        in.close();
+                        out = bo.toString("UTF-8");
+                    } catch (Exception e) {
+                        out = null;
+                    }
+                    if (out == null) callJs("window.onNativeHttp&&window.onNativeHttp(" + id + ",false,'')");
+                    else callJs("window.onNativeHttp&&window.onNativeHttp(" + id + ",true," + JSONObject.quote(out) + ")");
+                }
+            }).start();
+            return true;
         }
 
         private OutputStream saveOut = null;
