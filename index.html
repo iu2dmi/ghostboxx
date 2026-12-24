@@ -71,6 +71,7 @@ canvas{display:block;width:100%}
   </div>
   <canvas id="dialCv" aria-label="Scala di sintonia"></canvas>
   <canvas id="scopeCv" aria-label="Forma d'onda"></canvas>
+  <canvas id="specCv" width="480" height="120" aria-label="Spettrogramma: le frequenze del suono nel tempo"></canvas>
   <div class="actions">
     <button class="btn main" id="goBtn" type="button">Accendi</button>
     <button class="btn rec" id="recBtn" type="button">Registra</button>
@@ -176,6 +177,7 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
     <div class="m"><span class="l">Intensità</span><b id="emfVal">--</b><small>µT</small></div>
     <div class="m"><span class="l">Variazione</span><b id="emfDelta">--</b><small>µT</small></div>
     <div class="m"><span class="l">Picco</span><b id="emfPeak">--</b><small>µT</small></div>
+    <div class="m"><span class="l">Indice Kp</span><b id="emfKp">--</b><small id="emfKpT">serve internet</small></div>
   </div>
   <canvas id="emfCv" aria-label="Andamento della variazione del campo magnetico"></canvas>
   <div class="grid">
@@ -218,6 +220,10 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
     <div class="m"><span class="l">Gesto</span><b id="svGest" style="font-size:20px">--</b><small></small></div>
     <div class="m"><span class="l">Sonar</span><b id="svSonar">--</b><small>dB</small></div>
     <div class="m"><span class="l">Magnetico</span><b id="svMag">--</b><small>µT</small></div>
+    <div class="m"><span class="l">Reti Wi-Fi</span><b id="svWifi">--</b><small></small></div>
+    <div class="m"><span class="l">Var. Wi-Fi</span><b id="svWifiD">--</b><small>dB</small></div>
+    <div class="m"><span class="l">Bluetooth</span><b id="svBle">--</b><small></small></div>
+    <div class="m"><span class="l">Var. Bluetooth</span><b id="svBleD">--</b><small>dB</small></div>
   </div>
   <div class="grid">
     <div class="f"><label for="senThr">Soglia di attività <b id="senThrV">60</b></label>
@@ -227,6 +233,7 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
   <div class="actions">
     <button class="btn mic" id="senBtn" type="button">Sensori: spenti</button>
     <button class="btn" id="senCal" type="button">Calibra tutto</button>
+    <button class="btn mic" id="rfBtn" type="button">Wi-Fi e Bluetooth: spenti</button>
   </div>
   <p class="note" id="senMsg" aria-live="polite">Il pulsante accende vibrazioni (accelerometro) e luce ambientale. Il rumore usa il microfono e il campo magnetico ha il suo pannello: l'indice prende il valore più alto tra i sensori accesi. Appoggia il telefono su un piano e premi Calibra. Con le cuffie la radio non altera la misura del rumore.</p>
 </section>
@@ -234,14 +241,19 @@ textarea{background:#100d0b;border:1px solid var(--line);border-radius:6px;paddi
 <style>
 #mvCv{width:160px;height:120px;image-rendering:pixelated;display:block;margin:0;border:1px solid var(--line);border-radius:6px;background:#100d0b}
 .cams{display:flex;gap:14px;justify-content:center;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+#specCv{width:100%;height:120px;display:block;border:1px solid var(--line);border-radius:6px;background:#100d0b;margin-top:10px}
+#histList{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:12px}
+#histList>li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#histList .btn{padding:6px 14px;min-height:36px}
+.histSub{list-style:none;margin:6px 0 0;padding:0 0 0 12px;flex-basis:100%;display:none;flex-direction:column;gap:6px;color:var(--dim);font-size:13px}
+.histSub li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.peaks{flex-basis:100%;width:100%;height:36px;display:block;cursor:pointer;background:#100d0b;border:1px solid var(--line);border-radius:4px}
+#recList li .btn.del,#vidList li .btn.del,#snapList li .btn.del{border-color:var(--red);color:var(--red)}
 #vidList,#snapList{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:10px}
 #vidList li,#snapList li{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #vidList video{flex:1;min-width:200px;max-height:280px;background:#000;border-radius:6px}
 #snapList img{width:96px;height:auto;border-radius:4px;border:1px solid var(--line)}
 #vidList .btn,#snapList .btn{padding:6px 14px;min-height:36px}
-#snapList .delete-snap{border-color:var(--red);color:var(--red)}
-#clearSnapsBtn{margin:8px 0 12px;border-color:var(--red);color:var(--red)}
-#clearSnapsBtn:disabled{opacity:.45}
 #camCv{height:180px;width:auto;max-width:100%;display:none;border:1px solid var(--line);border-radius:6px;background:#100d0b}
 html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;--amber:#e0503a;--red:#ff6a50;--teal:#c8442f;--blue:#b0402e;--green:#d8523b;--violet:#a8392b}
 #poseCv{height:180px;width:auto;max-width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:#100d0b}
@@ -278,6 +290,7 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
     <label class="chk" for="nvGreen"><input type="checkbox" id="nvGreen" checked> Immagine verde, come un visore</label>
     <label class="chk" for="camShow"><input type="checkbox" id="camShow"> Mostra l'immagine della camera</label>
     <label class="chk" for="nrOn"><input type="checkbox" id="nrOn"> Schermo rosso per la notte</label>
+    <label class="chk" for="compOn"><input type="checkbox" id="compOn"> Radar orientato al nord (servono Campo magnetico e Sensori accesi)</label>
   </div>
   <div class="actions">
     <button class="btn mic" id="sonarBtn" type="button">Sonar: spento</button>
@@ -310,14 +323,34 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
 
 <section class="log" aria-label="Registrazioni">
   <h2>Registrazioni</h2>
+  <div class="actions" style="margin-bottom:10px"><button class="btn" id="recClear" type="button">Elimina le registrazioni</button></div>
   <ul id="recList"><li class="empty" id="recEmpty">Nessuna registrazione. Accendi la radio e premi Registra.</li></ul>
   <p class="note" id="recMsg" aria-live="polite">Ogni registrazione si può riascoltare qui. Scarica MP3 la converte in MP3 sul telefono: per una registrazione lunga servono alcuni secondi.</p>
+</section>
+<section class="ctrl" aria-label="Sessione e avvisi">
+  <h2>Sessione e avvisi</h2>
+  <div class="grid">
+    <label class="chk" for="alertVib"><input type="checkbox" id="alertVib" checked> Il telefono vibra sugli eventi</label>
+    <label class="chk" for="alertBeep"><input type="checkbox" id="alertBeep"> Suono breve sugli eventi</label>
+  </div>
+  <div class="actions">
+    <button class="btn mic" id="sttBtn" type="button">Trascrizione domande: spenta</button>
+    <button class="btn mic" id="bgBtn" type="button">Schermo spento: no</button>
+  </div>
+  <p class="note" id="sttLive" aria-live="polite"></p>
+  <div class="actions">
+    <button class="btn" id="rptBtn" type="button">Rapporto della sessione</button>
+    <button class="btn" id="sesNewBtn" type="button">Nuova sessione</button>
+  </div>
+  <p class="note" id="sesMsg" aria-live="polite">Eventi, indice di attività, foto, video e registrazioni di ogni sessione si salvano da soli nella memoria dell'app e li ritrovi più in basso, nella cronologia. Il rapporto è una pagina riassuntiva che si scarica. La trascrizione è sperimentale: usa il riconoscimento vocale del telefono, prova prima l'italiano senza internet e può far partire un breve suono di sistema. Schermo spento è sperimentale: tiene attivi audio e sensori con lo schermo bloccato, ma la camera e il video si fermano.</p>
 </section>
 <section class="log" aria-label="Video e istantanee">
   <h2>Video e istantanee</h2>
   <div class="actions">
     <button class="btn mic" id="vidBtn" type="button">Video sessione: spento</button>
     <button class="btn mic" id="snapBtn" type="button">Istantanea</button>
+    <button class="btn" id="snapClear" type="button">Elimina le istantanee</button>
+    <button class="btn" id="vidClear" type="button">Elimina i video</button>
   </div>
   <label class="chk" for="vidCam"><input type="checkbox" id="vidCam" checked> Il video include la camera con lo scheletro</label>
   <label class="chk" for="snapPerson"><input type="checkbox" id="snapPerson" checked> Istantanea quando lo scheletro rileva una persona</label>
@@ -325,9 +358,16 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
   <label class="chk" for="snapSkel"><input type="checkbox" id="snapSkel" checked> Disegna lo scheletro sulle istantanee</label>
   <label class="chk" for="snapAuto"><input type="checkbox" id="snapAuto"> Salva subito le istantanee in Download (solo app)</label>
   <ul id="vidList"><li class="empty" id="vidEmpty">Nessun video.</li></ul>
-  <button class="btn" id="clearSnapsBtn" type="button" disabled>Svuota tutte le istantanee</button>
   <ul id="snapList"><li class="empty" id="snapEmpty">Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.</li></ul>
   <p class="note" id="vidMsg" aria-live="polite">Il video non è la registrazione dello schermo di Android: è composto dall'app con la camera, lo scheletro, il radar, la frequenza e il registro, più l'audio della radio. Video e istantanee restano sul telefono finché non li scarichi.</p>
+</section>
+<section class="log" aria-label="Cronologia delle sessioni">
+  <h2>Cronologia delle sessioni</h2>
+  <div class="actions" style="margin-bottom:10px">
+    <button class="btn" id="histRefresh" type="button">Aggiorna l'elenco</button>
+  </div>
+  <ul id="histList"><li class="empty">Nessuna sessione salvata.</li></ul>
+  <p class="note" id="histMsg" aria-live="polite">Qui restano le sessioni passate con i loro file. Eliminare un file dall'elenco lo toglie dalla memoria dell'app, ma non dalla cartella Download se l'avevi già scaricato.</p>
 </section>
 <section class="log" aria-label="Registro dei passi">
   <h2>Registro dei passi</h2>
@@ -692,7 +732,7 @@ function toggleRec(){
         if(mp3) saveRec(mp3,URL.createObjectURL(mp3),base+'.mp3','mp3');
         else saveRec(blob,url,name,ext);
       });
-      li.append(lab,au,dl); $('recList').prepend(li);
+      const mid=mediaSave('audio',blob,name,'registrazione'); li.append(lab,au,dl,delBtn(li,url,mid)); $('recList').prepend(li); recPeaks(blob,au,li);
     };
     mediaRec.start(); recStart=Date.now(); recording=true;
     $('recBtn').classList.add('on'); $('recBtn').textContent='Stop registrazione';
@@ -913,6 +953,7 @@ function senTick(){
   if(snAn) c.sonar=snScore;
   if(mvStream) c.movimento=mvScore;
   if(poseOnFlag&&mvStream&&poseAnom) c.anomalia=Math.min(1,.6+mvScore*.4);
+  if(rfOn&&rfScore!=null) c.rf=rfScore;
   if(prS&&prVal!=null&&prBase!=null) c.pressione=Math.abs(prVal-prBase)/.1;
   if(accS) c.vibrazione=vib/.25;
   if(ln) c.luce=Math.abs(lux-luxBase)/Math.max(luxBase,5)/.3;
@@ -925,6 +966,7 @@ function senTick(){
   $('svPress').textContent=(prS&&prVal!=null)?prVal.toFixed(1):'--';
   $('svPressD').textContent=(prS&&prVal!=null&&prBase!=null)?((prVal-prBase>=0?'+':'')+(prVal-prBase).toFixed(2)):'--';
   $('svMov').textContent=mvStream?mvPct.toFixed(1):'--';
+  rfShow();
   $('svPers').textContent=poseOnFlag?poseN:'--';
   $('svDist').textContent=(poseOnFlag&&poseDist!=null)?poseDist.toFixed(1):'--';
   $('svGest').textContent=(poseOnFlag&&poseGest)?GEST_SHORT[poseGest]:'--';
@@ -933,6 +975,7 @@ function senTick(){
   if(!keys.length){ $('senIdx').textContent='--'; $('senBar').style.width='0'; return; }
   let top=keys[0]; keys.forEach(k=>{ if(c[k]>c[top]) top=k; });
   const idx=Math.round(100*Math.min(1,c[top]));
+  sesIdx(idx,top);
   $('senIdx').textContent=idx; $('senBar').style.width=idx+'%';
   keys.forEach(k=>{ if(c[k]>.3&&now-(lastBlip[k]||0)>1000){ lastBlip[k]=now; addBlip(k,c[k]); } });
   if(idx>=state.senThr&&now-actLast>3000){
@@ -942,7 +985,7 @@ function senTick(){
 }
 
 /* --- radar e sonar --- */
-const SEC={vibrazione:120,luce:240,rumore:320,sonar:45,pressione:180}, blips=[], lastBlip={};
+const SEC={vibrazione:120,luce:240,rumore:320,sonar:45,pressione:180,rf:200}, blips=[], lastBlip={};
 let snOsc=null,snGain=null,snStream=null,snSrc=null,snAn=null,snTimer=null,snBase=null,snScore=0,snDb=0,snCar=-150,snF=19000,snFD=null,snLow=null;
 function addBlip(type,score,angX,radX){
   let ang;
@@ -950,7 +993,7 @@ function addBlip(type,score,angX,radX){
   else if(type==='magnetico'&&lastMd&&(Math.abs(lastMd[0])+Math.abs(lastMd[1]))>0) ang=Math.atan2(lastMd[0],lastMd[1]);
   else if((type==='movimento'||type==='anomalia')&&mvCx!=null) ang=(mvCx-.5)*70*Math.PI/180;
   else ang=(SEC[type]||0)*Math.PI/180+(Math.random()-.5)*.5;
-  blips.push({type,ang,rad:radX!=null?radX:.2+.75*Math.min(1,score),t:performance.now()});
+  blips.push({type,ang,rad:radX!=null?radX:.2+.75*Math.min(1,score),t:performance.now(),hd:compHeading()});
   if(blips.length>60) blips.shift();
 }
 function drawRadar(){
@@ -960,7 +1003,7 @@ function drawRadar(){
   const cs2=getComputedStyle(document.documentElement), col={
     teal:cs2.getPropertyValue('--teal').trim(), amber:cs2.getPropertyValue('--amber').trim(), red:cs2.getPropertyValue('--red').trim(),
     ink:cs2.getPropertyValue('--ink').trim(), blue:cs2.getPropertyValue('--blue').trim(), green:cs2.getPropertyValue('--green').trim(), violet:cs2.getPropertyValue('--violet').trim(), dim:cs2.getPropertyValue('--dim').trim()};
-  const tc={magnetico:col.teal,vibrazione:col.amber,luce:col.ink,rumore:col.red,sonar:col.blue,movimento:col.green,pressione:col.violet,persona:col.green,anomalia:col.red};
+  const tc={magnetico:col.teal,vibrazione:col.amber,luce:col.ink,rumore:col.red,sonar:col.blue,movimento:col.green,pressione:col.violet,persona:col.green,anomalia:col.red,rf:col.teal};
   c.clearRect(0,0,W,H);
   c.fillStyle='#0d0b09'; c.beginPath(); c.arc(cx,cy,R0,0,Math.PI*2); c.fill();
   c.strokeStyle=col.dim; c.globalAlpha=.35; c.lineWidth=r;
@@ -973,7 +1016,7 @@ function drawRadar(){
   c.globalAlpha=.9; c.strokeStyle=col.teal; c.lineWidth=1.5*r; c.beginPath(); c.moveTo(cx,cy); c.lineTo(cx+Math.cos(sa)*R0,cy+Math.sin(sa)*R0); c.stroke();
   for(let i=blips.length-1;i>=0;i--){ if(now-blips[i].t>7000) blips.splice(i,1); }
   blips.forEach(b=>{
-    const age=(now-b.t)/7000, x=cx+Math.sin(b.ang)*b.rad*R0, y=cy-Math.cos(b.ang)*b.rad*R0;
+    const age=(now-b.t)/7000, ba=compOn()?b.ang+(b.hd!=null?b.hd:0):b.ang, x=cx+Math.sin(ba)*b.rad*R0, y=cy-Math.cos(ba)*b.rad*R0;
     c.fillStyle=tc[b.type]||col.ink; c.strokeStyle=c.fillStyle;
     c.globalAlpha=Math.max(0,1-age); c.beginPath();
     if(b.type==='persona') c.rect(x-5*r,y-5*r,10*r,10*r);
@@ -983,6 +1026,12 @@ function drawRadar(){
     c.globalAlpha=Math.max(0,.6*(1-age)); c.lineWidth=r; c.beginPath(); c.arc(x,y,(5+age*22)*r,0,Math.PI*2); c.stroke();
   });
   c.globalAlpha=1;
+  if(compOn()){
+    const h=compHeading(); c.font=(12*r)+'px monospace'; c.textAlign='center'; c.fillStyle=col.red; c.fillText('N',cx,cy-R0+14*r);
+    c.textAlign='left';
+    if(h!=null){ c.strokeStyle=col.amber; c.lineWidth=2*r; c.beginPath(); c.moveTo(cx,cy); c.lineTo(cx+Math.sin(h)*R0*.9,cy-Math.cos(h)*R0*.9); c.stroke(); c.fillStyle=col.amber; c.fillText(Math.round((h*180/Math.PI+360)%360)+'°',8*r,H-8*r); }
+    else{ c.fillStyle=col.dim; c.fillText('bussola: accendi Campo magnetico e Sensori',8*r,H-8*r); }
+  }
 }
 async function sonarOn(){
   const msg=$('radarMsg');
@@ -1274,32 +1323,6 @@ const ovLines=[];
 function ovPush(k,txt){ ovLines.push({k,txt:String(txt)}); if(ovLines.length>9) ovLines.shift(); }
 function stampName(pre,ext){ return pre+'-'+new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')+'.'+ext; }
 
-function updateSnapshotControls(){
-  const list=$('snapList'), count=list?list.querySelectorAll('li[data-url]').length:0, btn=$('clearSnapsBtn');
-  if(btn) btn.disabled=count===0;
-  if(list&&count===0&&!$('snapEmpty')){
-    const empty=document.createElement('li'); empty.className='empty'; empty.id='snapEmpty';
-    empty.textContent='Nessuna istantanea. Servono la camera accesa (Movimento o Scheletro) e, per quelle automatiche, lo scheletro.';
-    list.appendChild(empty);
-  }
-}
-function deleteSnapshot(li){
-  if(!li||!li.dataset.url) return;
-  URL.revokeObjectURL(li.dataset.url);
-  li.remove();
-  updateSnapshotControls();
-}
-function clearSnapshots(){
-  const list=$('snapList'); if(!list) return;
-  const photos=list.querySelectorAll('li[data-url]');
-  if(!photos.length) return;
-  if(!confirm('Vuoi eliminare tutte le istantanee dalla Ghostbox? Le foto già scaricate in Download non verranno toccate.')) return;
-  photos.forEach(li=>{ if(li.dataset.url) URL.revokeObjectURL(li.dataset.url); li.remove(); });
-  updateSnapshotControls();
-  const msg=$('vidMsg'); if(msg) msg.textContent='Istantanee eliminate dalla galleria della Ghostbox.';
-}
-$('clearSnapsBtn')?.addEventListener('click',clearSnapshots);
-
 function snapShot(reason){
   const v=camSrc(), msg=$('vidMsg');
   if(!v||!(v.videoWidth||v.width)){ msg.textContent='Per l\'istantanea serve la camera accesa: attiva Movimento o Scheletro.'; return; }
@@ -1317,11 +1340,8 @@ function snapShot(reason){
     const lab=document.createElement('span'); lab.textContent=new Date().toLocaleTimeString('it-IT')+' · '+reason+' · '+state.freq.toFixed(b.dec)+' '+b.unit;
     const dl=document.createElement('button'); dl.type='button'; dl.className='btn'; dl.textContent='Scarica';
     dl.addEventListener('click',()=>saveRec(blob,url,name,'jpg','vidMsg'));
-    const del=document.createElement('button'); del.type='button'; del.className='btn delete-snap'; del.textContent='Elimina';
-    del.setAttribute('aria-label','Elimina questa istantanea');
-    del.addEventListener('click',()=>deleteSnapshot(li));
-    li.append(im,lab,dl,del); $('snapList').prepend(li); updateSnapshotControls();
-    while($('snapList').querySelectorAll('li[data-url]').length>30){ const l=$('snapList').lastElementChild; if(!l||!l.dataset.url) break; deleteSnapshot(l); }
+    const mid=mediaSave('foto',blob,name,reason); li.append(im,lab,dl,delBtn(li,url,mid)); $('snapList').prepend(li);
+    while($('snapList').children.length>30){ const l=$('snapList').lastChild; URL.revokeObjectURL(l.dataset.url); l.remove(); }
     log('attivita','istantanea · '+reason);
     if($('snapAuto').checked&&window.GhostNative) saveRec(blob,url,name,'jpg','vidMsg');
   },'image/jpeg',.92);
@@ -1383,7 +1403,7 @@ async function vidOn(){
     const vd=document.createElement('video'); vd.controls=true; vd.src=url; vd.playsInline=true;
     const dl=document.createElement('button'); dl.type='button'; dl.className='btn'; dl.textContent='Scarica';
     dl.addEventListener('click',()=>saveRec(blob,url,name,ext,'vidMsg'));
-    li.append(lab,vd,dl); $('vidList').prepend(li);
+    const mid=mediaSave('video',blob,name,'video sessione'); li.append(lab,vd,dl,delBtn(li,url,mid)); $('vidList').prepend(li);
     msg.textContent='Video pronto: '+secs+' s.';
   };
   rec.start(1000);
@@ -1399,6 +1419,312 @@ function vidOff(){
   if(vidCamOn) camRelease(); vidCamOn=false;
   $('vidBtn').classList.remove('on'); $('vidBtn').textContent='Video sessione: spento';
   log('attivita','video sessione fermato');
+}
+
+/* ===== sessione, cronologia, rapporto ===== */
+const SES={id:Date.now(),start:Date.now(),events:[],idx:[],media:[],kp:null};
+let sesLastIdx=0,mseq=0;
+const esc=s=>String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const hms=t=>new Date(t).toLocaleTimeString('it-IT');
+const fmtDur=s=>s>=3600?Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min':s>=60?Math.floor(s/60)+' min '+Math.floor(s%60)+' s':Math.floor(s)+' s';
+function arm(b,label,fn){
+  let armed=false,tm=null;
+  b.addEventListener('click',()=>{
+    if(!armed){ armed=true; b.textContent='Sicuro?'; tm=setTimeout(()=>{ armed=false; b.textContent=label; },3000); return; }
+    clearTimeout(tm); armed=false; b.textContent=label; fn();
+  });
+  return b;
+}
+function mkBtn(text,fn){ const b=document.createElement('button'); b.type='button'; b.className='btn'; b.textContent=text; if(fn) b.addEventListener('click',fn); return b; }
+function mkArm(label,fn){ const b=mkBtn(label); b.classList.add('del'); return arm(b,label,fn); }
+function sesEvent(k,txt){
+  const b=BANDS[state.band];
+  SES.events.push({t:Date.now(),k,txt:String(txt),f:state.freq.toFixed(b.dec)+' '+b.unit});
+  if(SES.events.length>4000) SES.events.shift();
+}
+function sesIdx(idx,top){
+  const n=Date.now(); if(n-sesLastIdx<2000) return; sesLastIdx=n;
+  SES.idx.push([n,idx,top]); if(SES.idx.length>5000) SES.idx.shift();
+}
+let idbP=null;
+function idb(){
+  if(!idbP) idbP=new Promise((ok,ko)=>{
+    if(!window.indexedDB){ ko(new Error('no idb')); return; }
+    const r=indexedDB.open('ghostbox',1);
+    r.onupgradeneeded=()=>{ const d=r.result; d.createObjectStore('sessions',{keyPath:'id'}); d.createObjectStore('media',{keyPath:'mid'}).createIndex('sid','sid'); };
+    r.onsuccess=()=>ok(r.result); r.onerror=()=>ko(r.error);
+  });
+  return idbP;
+}
+function idbDo(store,mode,fn){
+  return idb().then(db=>new Promise((ok,ko)=>{
+    const tx=db.transaction(store,mode); let rq;
+    try{ rq=fn(tx.objectStore(store)); }catch(e){ ko(e); return; }
+    tx.oncomplete=()=>ok(rq&&rq.result); tx.onerror=()=>ko(tx.error); tx.onabort=()=>ko(tx.error);
+  }));
+}
+function sesRecord(){ return {id:SES.id,start:SES.start,end:Date.now(),events:SES.events,idx:SES.idx,media:SES.media,kp:SES.kp}; }
+function sesAutosave(){
+  if(!SES.events.length&&!SES.media.length&&!SES.idx.length) return;
+  idbDo('sessions','readwrite',s=>s.put(sesRecord())).catch(()=>{});
+}
+function mediaSave(type,blob,name,reason){
+  const mid=SES.id+'-'+(++mseq), t=Date.now();
+  SES.media.push({mid,type,name,t,size:blob.size,reason});
+  idbDo('media','readwrite',s=>s.put({mid,sid:SES.id,type,name,t,blob})).then(sesAutosave).catch(()=>{ $('histMsg').textContent='Non riesco a salvare nella memoria del telefono: forse lo spazio è finito.'; });
+  return mid;
+}
+function mediaDelete(mid){
+  SES.media=SES.media.filter(m=>m.mid!==mid);
+  idbDo('media','readwrite',s=>s.delete(mid)).then(sesAutosave).catch(()=>{});
+}
+function delBtn(li,url,mid){
+  li.dataset.mid=mid; li.dataset.url=url;
+  return mkArm('Elimina',()=>{ li.remove(); URL.revokeObjectURL(url); mediaDelete(mid); });
+}
+function clearList(ulId,label,msgId){
+  const ul=$(ulId), items=Array.prototype.slice.call(ul.querySelectorAll('li[data-mid]'));
+  items.forEach(li=>{ URL.revokeObjectURL(li.dataset.url); mediaDelete(li.dataset.mid); li.remove(); });
+  $(msgId).textContent=items.length?label+': eliminati '+items.length+'.':'Non c\'è niente da eliminare.';
+}
+async function histMediaDelete(sid,mid){
+  if(sid===SES.id){ mediaDelete(mid); return; }
+  await idbDo('media','readwrite',s=>s.delete(mid));
+  const rec=await idbDo('sessions','readonly',s=>s.get(sid));
+  if(rec){ rec.media=rec.media.filter(m=>m.mid!==mid); await idbDo('sessions','readwrite',s=>s.put(rec)); }
+}
+async function histDelete(id){
+  await idbDo('media','readwrite',st=>{ const rq=st.index('sid').openCursor(IDBKeyRange.only(id)); rq.onsuccess=()=>{ const c=rq.result; if(c){ c.delete(); c.continue(); } }; return rq; });
+  await idbDo('sessions','readwrite',st=>st.delete(id));
+}
+const extOf=n=>(String(n).split('.').pop()||'bin').toLowerCase();
+async function histRender(){
+  const ul=$('histList'); let list;
+  try{ list=await idbDo('sessions','readonly',s=>s.getAll()); }
+  catch(e){ $('histMsg').textContent='La memoria dell\'app non è disponibile qui: la cronologia non si salva.'; return; }
+  list=(list||[]).sort((a,b)=>b.start-a.start);
+  ul.textContent='';
+  if(!list.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nessuna sessione salvata.'; ul.append(li); return; }
+  list.forEach(s=>{
+    const live=s.id===SES.id, li=document.createElement('li');
+    const lab=document.createElement('span');
+    lab.textContent=new Date(s.start).toLocaleString('it-IT')+' · '+fmtDur(((live?Date.now():s.end)-s.start)/1000)+' · '+s.events.length+' eventi · '+s.media.length+' file'+(live?' · in corso':'');
+    const sub=document.createElement('ul'); sub.className='histSub';
+    s.media.forEach(m=>{
+      const mi=document.createElement('li');
+      const t=document.createElement('span'); t.textContent=hms(m.t)+' · '+m.type+(m.reason?' · '+m.reason:'')+' · '+(m.size/1048576).toFixed(1)+' MB';
+      const dl=mkBtn('Scarica',async()=>{
+        try{ const r=await idbDo('media','readonly',st=>st.get(m.mid)); if(!r){ $('histMsg').textContent='File non trovato.'; return; } saveRec(r.blob,URL.createObjectURL(r.blob),r.name,extOf(r.name),'histMsg'); }
+        catch(e){ $('histMsg').textContent='Non riesco a leggere il file.'; }
+      });
+      const dd=mkArm('Elimina',async()=>{ await histMediaDelete(s.id,m.mid); mi.remove(); });
+      mi.append(t,dl,dd); sub.append(mi);
+    });
+    const b1=mkBtn('Rapporto',()=>sesReport(live?null:s,'histMsg'));
+    const b2=mkBtn('File ('+s.media.length+')',()=>{ sub.style.display=sub.style.display==='flex'?'none':'flex'; });
+    li.append(lab,b1,b2);
+    if(!live) li.append(mkArm('Elimina sessione',async()=>{ await histDelete(s.id); histRender(); }));
+    li.append(sub); ul.append(li);
+  });
+}
+async function thumb(blob){
+  const bm=await createImageBitmap(blob), k=Math.min(1,480/bm.width), c=document.createElement('canvas');
+  c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k); c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.7);
+}
+function sesChart(s){
+  const W=800,H=180,t0=s.start,t1=Math.max(s.end||Date.now(),t0+1000), X=t=>((t-t0)/(t1-t0)*W).toFixed(1), Y=v=>(H-v/100*H).toFixed(1);
+  const colr={campo:'#5fb7a8',attivita:'#9bd36f',tu:'#e5533c'};
+  const ticks=s.events.filter(e=>colr[e.k]&&!/^(sensore|sensori|camera|sonar|scheletro|video|istantanea)/.test(e.txt)).map(e=>'<line x1="'+X(e.t)+'" x2="'+X(e.t)+'" y1="0" y2="'+H+'" stroke="'+colr[e.k]+'" stroke-opacity=".4"/>').join('');
+  const thr='<line x1="0" x2="'+W+'" y1="'+Y(state.senThr)+'" y2="'+Y(state.senThr)+'" stroke="#8f836d" stroke-dasharray="4 4"/>';
+  const pl=s.idx.length?'<polyline fill="none" stroke="#ffb02e" stroke-width="1.6" points="'+s.idx.map(r=>X(r[0])+','+Y(r[1])).join(' ')+'"/>':'';
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="background:#100d0b;border:1px solid #342e26;border-radius:6px">'+ticks+thr+pl+'</svg>';
+}
+const REPORT_CSS='body{background:#14110f;color:#eadfc8;font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:0 auto;padding:20px}h1{color:#ffb02e;font-size:26px}h2{color:#8f836d;font-size:16px;text-transform:uppercase;letter-spacing:.08em;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #342e26;vertical-align:top}th{color:#8f836d}.d{color:#8f836d}.k{display:flex;gap:22px;flex-wrap:wrap}.k div b{display:block;font-size:26px;color:#ffb02e}.im{display:flex;flex-wrap:wrap;gap:12px}.im figure{margin:0;width:230px}.im img{width:100%;border-radius:6px}.im figcaption{font-size:12px;color:#8f836d}';
+async function sesReport(s,mid){
+  const msg=$(mid||'sesMsg'); msg.textContent='Preparo il rapporto…';
+  s=s||sesRecord();
+  const end=s.end||Date.now(), dur=(end-s.start)/1000, imgs=[];
+  try{
+    for(const m of s.media.filter(m=>m.type==='foto').slice(-24)){
+      const r=await idbDo('media','readonly',st=>st.get(m.mid));
+      if(r&&r.blob){ try{ imgs.push({m,url:await thumb(r.blob)}); }catch(e){} }
+    }
+  }catch(e){}
+  const ev=s.events, of=k=>ev.filter(e=>e.k===k);
+  const gest=ev.filter(e=>e.k==='attivita'&&/^gesto/.test(e.txt)).length, anom=ev.filter(e=>e.txt==='movimento senza corpo').length;
+  let mx=0,mxT=null; s.idx.forEach(r=>{ if(r[1]>mx){ mx=r[1]; mxT=r[0]; } });
+  const tbl=rows=>rows.length?'<table><tr><th>Ora</th><th>Frequenza</th><th>Testo</th></tr>'+rows.map(e=>'<tr><td>'+esc(hms(e.t))+'</td><td>'+esc(e.f)+'</td><td>'+esc(e.txt)+'</td></tr>').join('')+'</table>':'<p class="d">Nessuno.</p>';
+  const voci=of('voce'), tu=of('tu'), campo=of('campo'), att=of('attivita');
+  const html='<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rapporto Ghostbox</title><style>'+REPORT_CSS+'</style></head><body>'
+    +'<h1>Rapporto della sessione</h1><p class="d">'+esc(new Date(s.start).toLocaleString('it-IT'))+' · durata '+esc(fmtDur(dur))+'</p>'
+    +'<div class="k"><div><b>'+voci.length+'</b>voci</div><div><b>'+tu.length+'</b>tue parole</div><div><b>'+campo.length+'</b>eventi di campo</div><div><b>'+gest+'</b>gesti</div><div><b>'+anom+'</b>movimenti senza corpo</div><div><b>'+imgs.length+'</b>istantanee</div><div><b>'+(s.idx.length?mx:'--')+'</b>indice massimo</div></div>'
+    +(mxT?'<p class="d">Indice massimo alle '+esc(hms(mxT))+'.</p>':'')
+    +(s.kp?'<p class="d">Indice geomagnetico Kp durante la sessione: '+esc(s.kp.kp.toFixed(1))+' ('+esc(s.kp.lab)+').</p>':'')
+    +'<h2>Indice di attività</h2>'+sesChart(s)+'<p class="d">Linea arancione: indice. Linea tratteggiata: soglia. Righe verticali: eventi di campo, attività e tue parole.</p>'
+    +'<h2>Istantanee</h2>'+(imgs.length?'<div class="im">'+imgs.map(i=>'<figure><img src="'+i.url+'" alt=""><figcaption>'+esc(hms(i.m.t))+' · '+esc(i.m.reason||'')+'</figcaption></figure>').join('')+'</div>':'<p class="d">Nessuna.</p>')
+    +'<h2>Attività e gesti</h2>'+tbl(att)
+    +'<h2>Campo magnetico</h2>'+tbl(campo)
+    +'<h2>Le tue parole</h2>'+tbl(tu)
+    +'<h2>Voci della radio'+(voci.length>200?' (ultime 200 di '+voci.length+')':'')+'</h2>'+tbl(voci.slice(-200))
+    +'<p class="d" style="margin-top:30px">Le sillabe in chiaro sono generate a caso: la radio è un gioco.</p></body></html>';
+  const blob=new Blob([html],{type:'text/html'}), name='ghostbox-rapporto-'+new Date(s.start).toISOString().slice(0,19).replace(/[-:T]/g,'')+'.html';
+  saveRec(blob,URL.createObjectURL(blob),name,'html',mid||'sesMsg');
+}
+function sesNew(){
+  sesAutosave();
+  SES.id=Date.now(); SES.start=Date.now(); SES.events=[]; SES.idx=[]; SES.media=[]; SES.kp=null; mseq=0;
+  $('sesMsg').textContent='Nuova sessione iniziata. La precedente è nella cronologia.';
+  setTimeout(histRender,400);
+}
+
+/* ===== avvisi: vibrazione e suono ===== */
+let alertLast=0;
+function alertHook(k,txt){
+  if(!(k==='campo'||(k==='attivita'&&/^(indice|gesto|movimento senza corpo|istantanea)/.test(txt)))) return;
+  if(k==='campo'&&/^sensore/.test(txt)) return;
+  const now=performance.now(); if(now-alertLast<2500) return; alertLast=now;
+  if($('alertVib').checked&&navigator.vibrate){ try{ navigator.vibrate(k==='campo'?[80]:[60,60,120]); }catch(e){} }
+  if($('alertBeep').checked&&ctx&&ctx.state==='running'){
+    const o=ctx.createOscillator(), g=ctx.createGain(), t=ctx.currentTime;
+    o.frequency.value=k==='campo'?660:880; g.gain.setValueAtTime(.0001,t); o.connect(g); g.connect(ctx.destination);
+    g.gain.exponentialRampToValueAtTime(.12,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+.18); o.start(t); o.stop(t+.2);
+  }
+}
+
+/* ===== bussola per il radar ===== */
+let hdV=null;
+function compOn(){ return $('compOn').checked; }
+function compHeading(){
+  if(!magS||!accS) return null;
+  const a=[accS.x,accS.y,accS.z], m=[magS.x,magS.y,magS.z], an=Math.hypot(a[0],a[1],a[2]), mn=Math.hypot(m[0],m[1],m[2]);
+  if(!(an>1)||!(mn>1)) return null;
+  const A=[a[0]/an,a[1]/an,a[2]/an];
+  let H=[m[1]*A[2]-m[2]*A[1], m[2]*A[0]-m[0]*A[2], m[0]*A[1]-m[1]*A[0]];
+  const hn=Math.hypot(H[0],H[1],H[2]); if(hn<.1*mn) return null;
+  H=[H[0]/hn,H[1]/hn,H[2]/hn];
+  const M=[A[1]*H[2]-A[2]*H[1], A[2]*H[0]-A[0]*H[2], A[0]*H[1]-A[1]*H[0]];
+  const v=Math.abs(A[2])>.7?[0,1,0]:[0,0,-1];
+  const h=Math.atan2(H[0]*v[0]+H[1]*v[1]+H[2]*v[2], M[0]*v[0]+M[1]*v[1]+M[2]*v[2]);
+  if(hdV==null) hdV=[Math.cos(h),Math.sin(h)]; else { hdV[0]+=(Math.cos(h)-hdV[0])*.15; hdV[1]+=(Math.sin(h)-hdV[1])*.15; }
+  return Math.atan2(hdV[1],hdV[0]);
+}
+
+/* ===== spettrogramma e momenti di energia delle registrazioni ===== */
+const specPal=[]; for(let i=0;i<256;i++){ const v=i/255; specPal.push('rgb('+Math.round(255*Math.pow(v,.8))+','+Math.round(176*Math.pow(v,1.3))+','+Math.round(46*Math.pow(v,2))+')'); }
+function drawSpec(){
+  if(!analyser||!ctx) return;
+  const cv=$('specCv'), c=cv.getContext('2d'), W=cv.width, H=cv.height, f=new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(f);
+  c.drawImage(cv,-2,0);
+  const nb=Math.max(8,Math.floor(6000/(ctx.sampleRate/2)*f.length));
+  for(let y=0;y<H;y++){ const bi=Math.min(f.length-1,Math.floor((1-y/H)*nb)); c.fillStyle=specPal[f[bi]]; c.fillRect(W-2,y,2,1); }
+}
+async function recPeaks(blob,au,li){
+  try{
+    init();
+    const buf=await ctx.decodeAudioData(await blob.arrayBuffer());
+    const d=buf.getChannelData(0), win=Math.max(1,Math.floor(buf.sampleRate*.1)), n=Math.floor(d.length/win);
+    if(n<10) return;
+    const e=new Float32Array(n);
+    for(let i=0;i<n;i++){ let s=0; for(let j=0;j<win;j++){ const x=d[i*win+j]; s+=x*x; } e[i]=Math.sqrt(s/win); }
+    const sorted=Array.from(e).sort((a,b)=>a-b), med=sorted[Math.floor(n/2)]||1e-6, mx=sorted[n-1]||1e-6, peaks=[];
+    Array.from(e.keys()).sort((a,b)=>e[b]-e[a]).forEach(i=>{ if(peaks.length<6&&e[i]>med*2.5&&peaks.every(p=>Math.abs(p-i)>20)) peaks.push(i); });
+    const cv=document.createElement('canvas'); cv.className='peaks'; cv.width=600; cv.height=36;
+    const c=cv.getContext('2d'); c.fillStyle='#100d0b'; c.fillRect(0,0,600,36);
+    c.fillStyle='#8f836d'; for(let x=0;x<600;x++){ const h=Math.max(1,e[Math.floor(x/600*n)]/mx*34); c.fillRect(x,(36-h)/2,1,h); }
+    c.fillStyle='#ffb02e'; peaks.forEach(i=>{ c.fillRect(Math.round(i/n*600)-1,0,3,36); });
+    cv.title='Tocca per ascoltare da quel punto. Le barre arancioni sono i momenti con più energia.';
+    cv.addEventListener('click',ev=>{ const r=cv.getBoundingClientRect(); au.currentTime=(ev.clientX-r.left)/r.width*buf.duration; au.play().catch(()=>{}); });
+    li.append(cv);
+  }catch(err){}
+}
+
+/* ===== trascrizione delle domande ===== */
+let sttOn=false,sttWeb=null;
+window.onNativeSpeech=function(text,fin){
+  if(!text) return;
+  if(fin){ $('sttLive').textContent=''; log('tu','“'+text+'”'); } else $('sttLive').textContent='… '+text;
+};
+window.onNativeSpeechState=function(st,msg){
+  sttOn=(st==='on');
+  $('sttBtn').classList.toggle('on',sttOn); $('sttBtn').textContent='Trascrizione domande: '+(sttOn?'accesa':'spenta');
+  $('sttLive').textContent=sttOn?'Parla vicino al telefono: le frasi compaiono nel registro.':(msg||'');
+};
+function sttToggle(){
+  const N=window.GhostNative;
+  if(sttOn){
+    if(N&&N.speechStop) N.speechStop();
+    else if(sttWeb){ const r=sttWeb; sttWeb=null; try{ r.stop(); }catch(e){} window.onNativeSpeechState('off',''); }
+    return;
+  }
+  if(N&&N.speechStart){ N.speechStart(); return; }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ $('sttLive').textContent='Questo browser non ha il riconoscimento vocale.'; return; }
+  const r=new SR(); r.lang='it-IT'; r.continuous=true; r.interimResults=true;
+  r.onresult=e=>{ for(let i=e.resultIndex;i<e.results.length;i++){ const x=e.results[i]; window.onNativeSpeech(x[0].transcript.trim(),x.isFinal); } };
+  r.onend=()=>{ if(sttWeb===r){ try{ r.start(); }catch(e){} } };
+  r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ sttWeb=null; window.onNativeSpeechState('off','Il riconoscimento vocale è bloccato.'); } };
+  sttWeb=r; try{ r.start(); window.onNativeSpeechState('on',''); }catch(e){ sttWeb=null; }
+}
+
+/* ===== indice geomagnetico Kp ===== */
+const httpCb={}; let httpSeq=0;
+window.onNativeHttp=function(id,okf,txt){ const f=httpCb[id]; if(f){ delete httpCb[id]; f(okf?txt:null); } };
+function nativeGet(url){
+  return new Promise(ok=>{
+    const N=window.GhostNative; if(!N||!N.httpGet){ ok(null); return; }
+    const id=++httpSeq; httpCb[id]=ok;
+    try{ if(!N.httpGet(url,id)){ delete httpCb[id]; ok(null); return; } }catch(e){ delete httpCb[id]; ok(null); return; }
+    setTimeout(()=>{ if(httpCb[id]){ delete httpCb[id]; ok(null); } },15000);
+  });
+}
+async function kpLoad(){
+  const url='https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json';
+  let txt=null;
+  if(window.GhostNative&&window.GhostNative.httpGet) txt=await nativeGet(url);
+  if(txt==null){ try{ const r=await fetch(url,{cache:'no-store'}); txt=await r.text(); }catch(e){} }
+  if(!txt) return;
+  try{
+    const d=JSON.parse(txt), row=d[d.length-1]; let kp,tm;
+    if(Array.isArray(row)){ kp=parseFloat(row[1]); tm=row[0]; } else { kp=parseFloat(row.Kp!=null?row.Kp:row.kp_index); tm=row.time_tag; }
+    if(!isFinite(kp)) return;
+    const lab=kp>=5?'tempesta':kp>=4?'agitato':'calmo';
+    $('emfKp').textContent=kp.toFixed(1); $('emfKpT').textContent=lab; SES.kp={kp,lab,tm};
+  }catch(e){}
+}
+
+/* ===== Wi-Fi e Bluetooth come campo (solo app) ===== */
+let rfOn=false,rfScore=null,rfBase=null,rfLast={wc:0,wd:-1,bc:0,bd:-1};
+window.onNativeRfState=function(st,msg){
+  rfOn=(st==='on'); rfBase=null; rfScore=rfOn?0:null;
+  $('rfBtn').classList.toggle('on',rfOn); $('rfBtn').textContent='Wi-Fi e Bluetooth: '+(rfOn?'accesi':'spenti');
+  if(msg) $('senMsg').textContent=msg;
+  else if(rfOn) $('senMsg').textContent='Wi-Fi e Bluetooth accesi. Misuro quanto cambia il segnale delle reti e dei dispositivi vicini: se qualcosa si muove o interferisce, l\'indice sale.';
+};
+window.onNativeRf=function(wc,wd,bc,bd){
+  rfLast={wc,wd,bc,bd};
+  const v=Math.max(wd>0?wd:0,bd>0?bd:0);
+  if(rfBase==null) rfBase=v; else rfBase+=(v-rfBase)*(v<rfBase+2?.1:.01);
+  rfScore=Math.max(0,Math.min(1,(v-rfBase)/6));
+};
+function rfShow(){
+  $('svWifi').textContent=rfOn?rfLast.wc:'--'; $('svWifiD').textContent=(rfOn&&rfLast.wd>=0)?rfLast.wd.toFixed(1):'--';
+  $('svBle').textContent=rfOn?rfLast.bc:'--'; $('svBleD').textContent=(rfOn&&rfLast.bd>=0)?rfLast.bd.toFixed(1):'--';
+}
+
+/* ===== schermo spento (solo app) ===== */
+let bgOn=false;
+window.onNativeKeepState=function(st,msg){
+  bgOn=(st==='on'); $('bgBtn').classList.toggle('on',bgOn); $('bgBtn').textContent='Schermo spento: '+(bgOn?'sì':'no');
+  if(msg) $('sesMsg').textContent=msg;
+};
+
+function sesBoot(){
+  setInterval(sesAutosave,15000);
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) sesAutosave(); });
+  window.addEventListener('pagehide',sesAutosave);
+  histRender(); kpLoad(); setInterval(kpLoad,30*60*1000);
 }
 
 /* --- caricamento del corpus --- */
@@ -1444,7 +1770,7 @@ function updFreq(){
   $('freqNum').textContent=state.freq.toFixed(b.dec); $('freqUnit').textContent=b.unit;
 }
 function log(k,txt){
-  ovPush(k,txt);
+  ovPush(k,txt); sesEvent(k,txt); alertHook(k,txt);
   const ul=$('logList'); const e=ul.querySelector('.empty'); if(e) e.remove();
   const b=BANDS[state.band];
   const li=document.createElement('li'); if(k==='voce') li.className='v'; else if(k==='tu') li.className='me'; else if(k==='campo') li.className='em'; else if(k==='attivita') li.className='at';
@@ -1469,6 +1795,16 @@ $('vidBtn').addEventListener('click',()=>vidRec?vidOff():vidOn());
 $('nvOn').addEventListener('change',e=>{ nv.on=e.target.checked; nv.gain=1; nv.cv=null; nvSensor(nv.on); });
 $('camShow').addEventListener('change',e=>{ $('camCv').style.display=e.target.checked?'block':'none'; });
 $('nrOn').addEventListener('change',e=>{ document.documentElement.classList.toggle('nr',e.target.checked); });
+$('sttBtn').addEventListener('click',sttToggle);
+$('bgBtn').addEventListener('click',()=>{ const N=window.GhostNative; if(!N||!N.keepAlive){ $('sesMsg').textContent='Lo schermo spento funziona solo nell\'app Android.'; return; } N.keepAlive(!bgOn); });
+$('rfBtn').addEventListener('click',()=>{ const N=window.GhostNative; if(!N||!N.rfStart){ $('senMsg').textContent='Wi-Fi e Bluetooth si leggono solo nell\'app Android.'; return; } if(rfOn) N.rfStop(); else N.rfStart(); });
+$('rptBtn').addEventListener('click',()=>sesReport(null,'sesMsg'));
+$('sesNewBtn').addEventListener('click',sesNew);
+$('histRefresh').addEventListener('click',histRender);
+$('compOn').addEventListener('change',e=>{ if(e.target.checked&&!(magS&&accS)) $('radarMsg').textContent='La bussola ha bisogno del Campo magnetico e dei Sensori accesi.'; });
+arm($('snapClear'),'Elimina le istantanee',()=>clearList('snapList','Istantanee','vidMsg'));
+arm($('vidClear'),'Elimina i video',()=>clearList('vidList','Video','vidMsg'));
+arm($('recClear'),'Elimina le registrazioni',()=>clearList('recList','Registrazioni','recMsg'));
 bind('nvGain','nvGain',v=>v);
 $('snapBtn').addEventListener('click',()=>snapShot('manuale'));
 setInterval(senTick,250);
@@ -1512,10 +1848,11 @@ function draw(){
     for(let i=0;i<d.length;i++){ const x=i/(d.length-1)*W, y=(d[i]/255)*H; i?c.lineTo(x,y):c.moveTo(x,y); }
   }else{ c.moveTo(0,H/2); c.lineTo(W,H/2); }
   c.stroke();
-  drawRadar();
+  drawRadar(); drawSpec();
   requestAnimationFrame(draw);
 }
 updFreq(); draw();
+sesBoot();
 })();
 </script>
 <script>
