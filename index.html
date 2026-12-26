@@ -300,6 +300,26 @@ html.nr{--bg:#0b0302;--panel:#150604;--line:#3a1511;--ink:#e0604a;--dim:#8a3a2e;
   <p class="note" id="radarMsg" aria-live="polite">In alto sul radar c'è la parte alta del telefono. Ogni evento dei sensori diventa un puntino che sbiadisce in pochi secondi: solo per il campo magnetico la direzione è reale, gli altri stanno in settori fissi. Il sonar emette un tono acuto, quasi inudibile, e ascolta l'eco per rilevare movimento nella stanza. Cani e gatti possono sentirlo. Il sonar disattiva la cancellazione dell'eco del suo microfono, ma non tocca quella della registrazione. La camera rileva il movimento confrontando i fotogrammi sul telefono: nessuna immagine viene inviata, e l'anteprima mostra solo i punti che cambiano. In alto sul radar c'è la direzione in cui punta la camera. Lo scheletro usa un modello di riconoscimento del corpo che gira sul telefono: nessuna immagine viene inviata e il disegno mostra solo i punti del corpo. Solo se attivi istantanee o video, le immagini si salvano sul telefono. La distanza è una stima dalla grandezza del busto nell'immagine, non una misura. Se la camera vede movimento ma non trova nessun corpo, il radar segna un movimento senza corpo. La visione notturna non è infrarosso: la camera del telefono non vede nel buio totale. Schiarisce e fa la media dei fotogrammi, quindi serve almeno un filo di luce, e l'immagine sarà più rumorosa. Aiuta anche movimento, scheletro, istantanee e video.</p>
 </section>
 
+<section class="ctrl" aria-label="Tavola Ouija">
+  <h2>Tavola Ouija</h2>
+  <canvas id="ouiCv" width="600" height="372" style="aspect-ratio:600/372" aria-label="Tavola Ouija con la planchette"></canvas>
+  <p class="note" id="ouiStat" aria-live="polite">Tavola spenta.</p>
+  <p id="ouiTxt" style="font-size:22px;letter-spacing:.12em;min-height:30px;color:var(--amber);word-break:break-word"></p>
+  <div class="grid">
+    <div class="f"><label for="ouiThr">Soglia del campo <b id="ouiThrV">6</b></label>
+      <input type="range" id="ouiThr" min="2" max="40" value="6"></div>
+    <div class="f"><label for="ouiAcc">Sensibilità al telefono mosso <b id="ouiAccV">0.35</b></label>
+      <input type="range" id="ouiAcc" min="0.1" max="2" step="0.05" value="0.35"></div>
+  </div>
+  <div class="actions">
+    <button class="btn mic" id="ouiBtn" type="button">Tavola: spenta</button>
+    <button class="btn mic" id="ouiTest" type="button">Prova a vuoto: 5 minuti</button>
+    <button class="btn mic" id="ouiClear" type="button">Azzera</button>
+  </div>
+  <div class="note" id="ouiList" style="max-height:170px;overflow:auto" aria-label="Registro della tavola"></div>
+  <p class="note">La planchette si muove solo a telefono fermo e solo se il campo magnetico varia oltre la soglia; una lettera vale dopo circa due secondi sopra di essa. Servono Sensori e Campo magnetico accesi. Un movimento non è una presenza: cavi, elettrodomestici, chiavi o un altro telefono vicino lo spiegano. Le lettere di solito non formano parole. Fate prima la prova a vuoto di 5 minuti, senza domande, per vedere quanto si muove da sola in quella stanza.</p>
+</section>
+
 <style>
 .drop{position:relative;display:block;border:1px dashed var(--amber);border-radius:8px;padding:18px 14px;text-align:center;color:var(--dim);cursor:pointer}
 .drop:hover,.drop.over{background:rgba(255,176,46,.08);color:var(--ink)}
@@ -415,7 +435,7 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const corpus=[];
 let micStream=null,micSrc=null,micGainNode=null,micAn=null,micTimer=null,speaking=false,lastLoud=0,speakStart=0,duck=1;
-const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,emfThr:8,senThr:60,mvThr:28,freq:98.0,run:false,sgn:1};
+const state={band:'fm',dir:'up',ms:160,dens:60,hiss:40,verb:25,vol:60,real:85,mem:60,words:45,micv:100,emfThr:8,ouiThr:6,ouiAcc:.35,senThr:60,mvThr:28,freq:98.0,run:false,sgn:1};
 const BANDS={
   fm:{min:87.5,max:108,unit:'MHz',dec:1,step:[.1,.6],hp:120,lp:7000,fk:1},
   am:{min:530,max:1700,unit:'kHz',dec:0,step:[10,45],hp:300,lp:2800,fk:1},
@@ -871,6 +891,7 @@ function onMag(){
     magLastEvt=now; log('campo',(d>=0?'+':'')+d.toFixed(1)+' µT · intensità '+v.toFixed(1)+' µT');
     if($('emfReact').checked) boostUntil=now+4000;
   }
+  ouiMag();
   drawEmf();
 }
 function emfOn(){
@@ -900,12 +921,130 @@ function emfOff(keepMsg){
   if(!keepMsg) $('emfMsg').textContent='Sensore spento.';
 }
 
+/* --- tavola ouija --- */
+const oui={on:false,x:.5,y:.52,movedAt:-1e9,lastMoveLog:0,item:null,since:0,done:false,msg:'',lastLetT:0,test:false,testEnd:0,pushes:0,path:0,letters:0,lastUt:0,pushUt:0,list:[],tm:null,lastDraw:0,frozen:false};
+const ouiItems=[];
+(function(){
+  ouiItems.push({t:'SÌ',x:.1,y:.12,r:.07,w:1},{t:'NO',x:.9,y:.12,r:.07,w:1});
+  'ABCDEFGHIJKLM'.split('').forEach((c,i)=>ouiItems.push({t:c,x:.08+.84*i/12,y:.40-.12*Math.sin(Math.PI*i/12)}));
+  'NOPQRSTUVWXYZ'.split('').forEach((c,i)=>ouiItems.push({t:c,x:.08+.84*i/12,y:.66-.12*Math.sin(Math.PI*i/12)}));
+  '0123456789'.split('').forEach((c,i)=>ouiItems.push({t:c,x:.18+.64*i/9,y:.84}));
+  ouiItems.push({t:'ADDIO',x:.5,y:.95,r:.09,w:1});
+})();
+function ouiAt(){
+  const W=600,H=372; let best=null,bd=1e9;
+  for(const it of ouiItems){
+    const d=Math.hypot((oui.x-it.x)*W,(oui.y-it.y)*H);
+    if(d<(it.r||.045)*W&&d<bd){bd=d;best=it;}
+  }
+  return best;
+}
+function ouiShow(line){
+  oui.list.unshift(line); if(oui.list.length>40) oui.list.length=40;
+  const el=$('ouiList'); el.textContent='';
+  oui.list.forEach(s=>{const d=document.createElement('div'); d.textContent=s; el.appendChild(d);});
+}
+function ouiStamp(){ return hms(Date.now()); }
+function ouiMsgUpd(){ $('ouiTxt').textContent=oui.msg; }
+function ouiMag(){
+  if(!oui.on||!lastMd||!accS) return;
+  const now=performance.now();
+  const mag=Math.hypot(lastMd[0],lastMd[1],lastMd[2]);
+  oui.lastUt=mag;
+  if(mag<=state.ouiThr){ oui.frozen=false; return; }
+  if(now-oui.movedAt<1500){
+    oui.frozen=true;
+    if(now-oui.lastMoveLog>8000){ oui.lastMoveLog=now; ouiShow(ouiStamp()+' · telefono mosso · '+mag.toFixed(1)+' µT'); }
+    return;
+  }
+  oui.frozen=false;
+  const dx=lastMd[0], dy=-lastMd[1], n=Math.hypot(dx,dy);
+  if(n<.25*mag) return;
+  const step=Math.min(.05,.006+(mag-state.ouiThr)*.0035);
+  const ox=oui.x,oy=oui.y;
+  oui.x=Math.max(.04,Math.min(.96,oui.x+dx/n*step));
+  oui.y=Math.max(.06,Math.min(.97,oui.y+dy/n*step));
+  oui.pushes++; oui.path+=Math.hypot(oui.x-ox,oui.y-oy); oui.pushUt=mag;
+}
+function ouiTick(){
+  if(!oui.on) return;
+  const now=performance.now();
+  if(now-oui.movedAt<1500) oui.since=now; /* telefono mosso: il tempo sulla lettera si ferma */
+  const it=ouiAt();
+  if(it!==oui.item){ oui.item=it; oui.since=now; oui.done=false; }
+  if(it&&!oui.done&&now-oui.since>=2000){
+    oui.done=true; oui.letters++;
+    const t=it.t, u=oui.pushUt.toFixed(1)+' µT';
+    if(oui.test){ ouiShow(ouiStamp()+' · prova · '+t+' · '+u); }
+    else{
+      if(oui.msg&&!/ $/.test(oui.msg)&&now-oui.lastLetT>20000) oui.msg+=' ';
+      oui.msg+=t; if(it.w) oui.msg+=' ';
+      oui.lastLetT=now; ouiMsgUpd();
+      ouiShow(ouiStamp()+' · '+t+' · '+u);
+      log('attivita','Ouija · '+t+' · '+u);
+    }
+  }
+  let s;
+  if(!magS) s='Accendi Campo magnetico.'; else if(!accS) s='Accendi Sensori (serve l\'accelerometro).';
+  else if(oui.frozen||now-oui.movedAt<1500) s='Telefono mosso: planchette ferma.';
+  else s='Campo '+oui.lastUt.toFixed(1)+' µT · soglia '+state.ouiThr+' · spinte '+oui.pushes;
+  if(oui.test){
+    const left=Math.max(0,Math.round((oui.testEnd-now)/1000));
+    $('ouiTest').textContent='Prova: '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+    if(left<=0) ouiTestEnd();
+    s='Prova a vuoto · '+s;
+  }
+  $('ouiStat').textContent=s;
+}
+function ouiTestEnd(){
+  oui.test=false; $('ouiTest').textContent='Prova a vuoto: 5 minuti';
+  const t='Prova finita: '+oui.pushes+' spinte, percorso '+(oui.path*100).toFixed(0)+' (unità tavola), lettere '+oui.letters;
+  ouiShow(ouiStamp()+' · '+t); log('attivita','Ouija · '+t);
+  oui.pushes=0; oui.path=0; oui.letters=0;
+}
+function ouiSet(on){
+  oui.on=on; $('ouiBtn').textContent='Tavola: '+(on?'accesa':'spenta');
+  if(on){ oui.item=null; if(!oui.tm) oui.tm=setInterval(ouiTick,100); }
+  else{ if(oui.tm){clearInterval(oui.tm);oui.tm=null;} if(oui.test){oui.test=false;$('ouiTest').textContent='Prova a vuoto: 5 minuti';} $('ouiStat').textContent='Tavola spenta.'; }
+}
+function ouiReset(){ oui.x=.5; oui.y=.52; oui.item=null; oui.done=false; oui.since=performance.now(); }
+function drawOui(){
+  const now=performance.now(); if(now-oui.lastDraw<66) return; oui.lastDraw=now;
+  const cv=$('ouiCv'), c=cv.getContext('2d'), W=cv.width, H=cv.height;
+  const amber=cs.getPropertyValue('--amber').trim()||'#ffb02e', ink=cs.getPropertyValue('--ink').trim()||'#eadfc8', dim=cs.getPropertyValue('--dim').trim()||'#8f836d', line=cs.getPropertyValue('--line').trim()||'#342e26';
+  c.clearRect(0,0,W,H); c.fillStyle='#1d1915'; c.fillRect(0,0,W,H);
+  c.strokeStyle=line; c.lineWidth=2; c.strokeRect(3,3,W-6,H-6);
+  c.textAlign='center'; c.textBaseline='middle';
+  for(const it of ouiItems){
+    const x=it.x*W,y=it.y*H, big=!!it.w;
+    c.fillStyle=(oui.on&&oui.item===it)?amber:(big?ink:dim);
+    c.font=(big?'bold 20px ':'bold 19px ')+'sans-serif';
+    c.fillText(it.t,x,y);
+  }
+  const px=oui.x*W,py=oui.y*H;
+  c.lineWidth=3; c.strokeStyle=amber; c.beginPath(); c.arc(px,py,24,0,Math.PI*2); c.stroke();
+  c.lineWidth=1; c.beginPath(); c.arc(px,py,5,0,Math.PI*2); c.stroke();
+  if(oui.on&&oui.item&&!oui.done){
+    const f=Math.min(1,(now-oui.since)/2000);
+    c.lineWidth=4; c.strokeStyle=ink; c.beginPath(); c.arc(px,py,31,-Math.PI/2,-Math.PI/2+f*Math.PI*2); c.stroke();
+  }
+}
+$('ouiBtn').addEventListener('click',()=>{ ouiSet(!oui.on); });
+$('ouiTest').addEventListener('click',()=>{
+  if(oui.test){ oui.test=false; $('ouiTest').textContent='Prova a vuoto: 5 minuti'; ouiShow(ouiStamp()+' · prova interrotta'); return; }
+  if(!oui.on) ouiSet(true);
+  ouiReset(); oui.pushes=0; oui.path=0; oui.letters=0; oui.test=true; oui.testEnd=performance.now()+300000;
+  ouiShow(ouiStamp()+' · prova a vuoto iniziata: non fate domande');
+});
+$('ouiClear').addEventListener('click',()=>{ oui.msg=''; oui.list=[]; ouiMsgUpd(); $('ouiList').textContent=''; ouiReset(); });
+
 /* --- sensori e indice di attività --- */
 let prS=null,prVal=null,prBase=null,accS=null,lightS=null,accBase=null,vib=0,lux=null,luxBase=null,lastNoise=0,noiseBase=null,actLast=0,senErr=[];
 function onAcc(){
   const a=Math.sqrt(accS.x*accS.x+accS.y*accS.y+accS.z*accS.z);
   if(accBase==null) accBase=a; accBase+=(a-accBase)*.02;
   vib=Math.max(Math.abs(a-accBase),vib*.9);
+  if(vib>state.ouiAcc) oui.movedAt=performance.now();
 }
 function onLight(){
   lux=lightS.illuminance; if(luxBase==null) luxBase=lux; luxBase+=(lux-luxBase)*.03;
@@ -1785,7 +1924,7 @@ function bind(id,key,fmt){
 }
 bind('speed','ms',v=>v+' ms'); bind('dens','dens',v=>v+'%'); bind('hiss','hiss',v=>v+'%');
 bind('verb','verb',v=>v+'%'); bind('vol','vol',v=>v+'%');
-bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%'); bind('emfThr','emfThr',v=>v+' µT'); bind('senThr','senThr',v=>v); bind('mvThr','mvThr',v=>v);
+bind('real','real',v=>v+'%'); bind('mem','mem',v=>v+'%'); bind('words','words',v=>v+'%'); bind('micv','micv',v=>v+'%'); bind('emfThr','emfThr',v=>v+' µT'); bind('ouiThr','ouiThr',v=>v+' µT'); bind('ouiAcc','ouiAcc',v=>v.toFixed(2)); bind('senThr','senThr',v=>v); bind('mvThr','mvThr',v=>v);
 $('senBtn').addEventListener('click',()=>(accS||lightS||prS)?senOff():senOn());
 $('senCal').addEventListener('click',()=>{ accBase=null; vib=0; luxBase=lux; noiseBase=micStream?Math.max(lastNoise,.005):null; if(magS) $('emfCal').click(); });
 $('sonarBtn').addEventListener('click',()=>snAn?sonarOff():sonarOn());
@@ -1848,7 +1987,7 @@ function draw(){
     for(let i=0;i<d.length;i++){ const x=i/(d.length-1)*W, y=(d[i]/255)*H; i?c.lineTo(x,y):c.moveTo(x,y); }
   }else{ c.moveTo(0,H/2); c.lineTo(W,H/2); }
   c.stroke();
-  drawRadar(); drawSpec();
+  drawRadar(); drawSpec(); drawOui();
   requestAnimationFrame(draw);
 }
 updFreq(); draw();
